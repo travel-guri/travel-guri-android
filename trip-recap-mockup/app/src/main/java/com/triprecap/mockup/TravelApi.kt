@@ -1,0 +1,104 @@
+package com.triprecap.mockup
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.KeyStore
+import java.security.SecureRandom
+import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+internal class TravelApi(private val origin: String, private val installation: Installation) {
+
+    fun enroll(vin: String) = request("POST", "/devices/pleos",
+        JSONObject().put("installationId", installation.id).put("pleosVehicleId", vin))
+
+    fun listTrips() = request("GET", "/trips") as JSONArray
+    fun trip(id: String) = request("GET", "/trips/$id") as JSONObject
+    fun map(id: String) = request("GET", "/trips/$id/map") as JSONObject
+    fun visits(id: String) = request("GET", "/trips/$id/visits") as JSONArray
+
+    fun saveVisit(tripId: String, visitId: String, visit: JSONObject) =
+        request("PUT", "/trips/$tripId/visits/$visitId", visit)
+
+    fun excludeVisit(tripId: String, visitId: String) =
+        request("DELETE", "/trips/$tripId/visits/$visitId")
+
+    fun request(method: String, path: String, data: JSONObject? = null): Any? {
+        val connection = URL("$origin/api/v1$path").openConnection() as HttpURLConnection
+        connection.requestMethod = method
+        connection.connectTimeout = 5_000
+        connection.readTimeout = 8_000
+        connection.instanceFollowRedirects = false
+        connection.setRequestProperty("Authorization", "Bearer ${installation.token}")
+        try {
+            if (data != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.outputStream.use { it.write(data.toString().toByteArray(Charsets.UTF_8)) }
+            }
+            val status = connection.responseCode
+            if (status !in 200..299) throw TravelApiError(status)
+            return connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                val text = reader.readText()
+                if (text.isBlank()) null else JSONTokener(text).nextValue()
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
+
+internal class TravelApiError(val status: Int) : IOException("여행 서버 응답 $status")
+
+internal class Installation(context: Context, namespace: String) {
+
+    private val preferences = context.getSharedPreferences("travel_installation_$namespace", Context.MODE_PRIVATE)
+    private val keyAlias = "travel-installation-$namespace"
+    private val random = SecureRandom()
+    private val encoding = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+
+    val id: String
+    val token: String
+
+    init {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val oldId = preferences.getString("id", null)
+        if (oldId == null) {
+            val newToken = ByteArray(32).also(random::nextBytes)
+            val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+            keyGenerator.init(
+                KeyGenParameterSpec.Builder(keyAlias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .build(),
+            )
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, keyGenerator.generateKey())
+            id = UUID.randomUUID().toString()
+            token = Base64.encodeToString(newToken, encoding)
+            check(preferences.edit().putString("id", id)
+                .putString("iv", Base64.encodeToString(cipher.iv, encoding))
+                .putString("credential", Base64.encodeToString(cipher.doFinal(newToken), encoding))
+                .commit())
+        } else {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            val key = store.getKey(keyAlias, null) as SecretKey
+            val iv = Base64.decode(preferences.getString("iv", null), encoding)
+            val secret = Base64.decode(preferences.getString("credential", null), encoding)
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+            id = oldId
+            token = Base64.encodeToString(cipher.doFinal(secret), encoding)
+        }
+    }
+}
