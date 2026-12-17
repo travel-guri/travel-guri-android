@@ -46,6 +46,11 @@ internal fun BoxScope.ConnectedDriving(trips: ConnectedTrips) {
 
 @Composable
 internal fun BoxScope.ConnectedTripScreen(trips: ConnectedTrips, requestPermissions: () -> Unit) {
+    var board by remember { mutableStateOf(false) }
+    if (board) {
+        ConnectedBoard(trips) { board = false }
+        return
+    }
     var calendar by remember { mutableStateOf(false) }
     if (calendar) {
         ConnectedCalendar(trips) { calendar = false }
@@ -53,6 +58,9 @@ internal fun BoxScope.ConnectedTripScreen(trips: ConnectedTrips, requestPermissi
     }
     val map = trips.tripMap
     val trip = map?.getJSONObject("trip")
+    var pin by remember(trip?.getString("id")) { mutableStateOf<MapPin?>(null) }
+    var showRecap by remember(trip?.getString("id")) { mutableStateOf(false) }
+    var showPhotos by remember(trip?.getString("id")) { mutableStateOf(false) }
     var confirmEnd by remember { mutableStateOf(false) }
     var editor by remember { mutableStateOf<VisitDraft?>(null) }
 
@@ -65,6 +73,7 @@ internal fun BoxScope.ConnectedTripScreen(trips: ConnectedTrips, requestPermissi
         } else if (!trips.locationReady) {
             Btn("위치 연결", Modifier.at(874, 14, 130, 36), BtnKind.SELECTION, onClick = requestPermissions)
         }
+        if (trips.ready) Btn("게시판", Modifier.at(502, 14, 108, 36), BtnKind.SELECTION) { board = true }
         if (trips.ready) Btn("캘린더", Modifier.at(626, 14, 108, 36), BtnKind.SELECTION) { calendar = true }
         Btn("새로고침", Modifier.at(750, 14, 108, 36), BtnKind.SELECTION) { trips.refresh() }
         T(trips.error ?: trips.locationStatus ?: trips.syncStatus, 14, C.Muted, modifier = Modifier.at(24, 56))
@@ -84,11 +93,16 @@ internal fun BoxScope.ConnectedTripScreen(trips: ConnectedTrips, requestPermissi
         if (map != null && trip != null) {
             val tripId = trip.getString("id")
             val completed = trip.getString("status") == "COMPLETED"
-            T(trip.getString("title"), 22, bold = true, modifier = Modifier.at(320, 96))
+            T(trip.getString("title"), 22, bold = true, modifier = Modifier.at(320, 96, 264, 32), maxLines = 1)
             val distance = trip.getLong("totalDistanceM")
             val duration = trip.getLong("drivingDurationSec")
             T("${distance / 1000.0}km · ${duration / 60}분", 14, C.Muted, modifier = Modifier.at(320, 130))
-            TripMapPanel(map, Modifier.at(320, 158, 398, 360))
+            TripMapPanel(map, Modifier.at(320, 158, 398, 360)) {
+                pin = it
+                showPhotos = true
+            }
+            if (completed) Btn("리캡 보기", Modifier.at(594, 111, 124, 32)) { showRecap = true }
+            Btn("사진 관리", Modifier.at(734, 111, 122, 32), BtnKind.SELECTION) { pin = null; showPhotos = true }
             if (completed) Btn("방문 추가", Modifier.at(868, 111, 136, 32), BtnKind.SELECTION) {
                 editor = VisitDraft(
                     tripId, UUID.randomUUID().toString(), "새 방문지", trip.getString("startedAt"),
@@ -116,6 +130,12 @@ internal fun BoxScope.ConnectedTripScreen(trips: ConnectedTrips, requestPermissi
         }
     }
 
+    if (showRecap && trip?.optString("status") == "COMPLETED") {
+        androidx.compose.runtime.key(trip.getString("id")) { RecapPanel(trips, trip.getString("id")) { showRecap = false } }
+    }
+    if (showPhotos && map != null && trip != null) {
+        PhotoPanel(trips, map, trip, pin) { showPhotos = false }
+    }
     if (confirmEnd) Modal(140, 245, onDismiss = { confirmEnd = false }) {
         ModalHeader("여행을 마칠까요?", "차량에 저장한 좌표는 서버에 이어서 동기화됩니다.")
         Btn("기록 계속", Modifier.at(24, 170, 204, 48), BtnKind.SELECTION) { confirmEnd = false }

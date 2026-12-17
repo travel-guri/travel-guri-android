@@ -1,6 +1,8 @@
 package com.triprecap.mockup
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -43,13 +45,50 @@ internal class TravelApi(private val origin: String, private val installation: I
     fun excludeVisit(tripId: String, visitId: String) =
         request("DELETE", "/trips/$tripId/visits/$visitId")
 
-    fun request(method: String, path: String, data: JSONObject? = null): Any? {
+    fun share(id: String, revision: Long) =
+        request("POST", "/trips/$id/post?revision=$revision") as JSONObject
+    fun posts(limit: Int, offset: Int) = request("GET", "/posts?limit=$limit&offset=$offset") as JSONArray
+    fun post(id: String) = request("GET", "/posts/$id") as JSONObject
+    fun unpublish(id: String) = request("DELETE", "/posts/$id")
+
+    fun recap(id: String) = request("GET", "/trips/$id/recap") as JSONObject
+    fun retryRecap(id: String) = request("POST", "/trips/$id/recap/retry")
+    fun photos(id: String) = request("GET", "/trips/$id/photos") as JSONArray
+    fun uploadLink(id: String) = request("POST", "/trips/$id/photo-upload-sessions") as JSONObject
+    fun matchPhoto(id: String, photo: String, visit: String?) =
+        request("PUT", "/trips/$id/photos/$photo/match", JSONObject().put("visitId", visit ?: JSONObject.NULL))
+
+    fun photo(id: String, photo: String): Bitmap {
+        val connection = open("GET", "/trips/$id/photos/$photo/content")
+        try {
+            val status = connection.responseCode
+            if (status != 200) throw TravelApiError(status)
+            val bytes = connection.inputStream.use { it.readBytes() }
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize.coerceAtLeast(1) > 1280) {
+                options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
+            }
+            options.inJustDecodeBounds = false
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: throw IOException()
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun open(method: String, path: String): HttpURLConnection {
         val connection = URL("$origin/api/v1$path").openConnection() as HttpURLConnection
         connection.requestMethod = method
         connection.connectTimeout = 5_000
         connection.readTimeout = 8_000
         connection.instanceFollowRedirects = false
         connection.setRequestProperty("Authorization", "Bearer ${installation.token}")
+        connection.useCaches = false
+        return connection
+    }
+
+    fun request(method: String, path: String, data: JSONObject? = null): Any? {
+        val connection = open(method, path)
         try {
             if (data != null) {
                 connection.doOutput = true

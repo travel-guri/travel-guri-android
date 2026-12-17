@@ -40,10 +40,12 @@ import com.kakao.vectormap.route.RouteLineStyle
 import com.kakao.vectormap.route.RouteLineStyles
 import org.json.JSONObject
 
+internal data class MapPin(val visitId: String?, val photoId: String? = null)
+
 private var kakaoInitialized = false
 
 @Composable
-internal fun TripMapPanel(map: JSONObject, modifier: Modifier) = key(map) {
+internal fun TripMapPanel(map: JSONObject, modifier: Modifier, onPin: (MapPin) -> Unit) = key(map) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val sdkReady = remember(context) { initializeKakao(context) }
@@ -56,9 +58,19 @@ internal fun TripMapPanel(map: JSONObject, modifier: Modifier) = key(map) {
     }
     val stops = remember {
         map.getJSONArray("visits").objects()
-            .filter { it.optString("status") != "EXCLUDED" }.map(::toLatLng)
+            .filter { it.optString("status") != "EXCLUDED" }
+            .map { toLatLng(it) to MapPin(it.getString("id")) }
     }
-    val extent = remember { (routes.flatten() + stops).distinct() }
+    val photos = remember {
+        val visits = map.getJSONArray("visits").objects().associateBy { it.getString("id") }
+        map.optJSONArray("photos")?.objects().orEmpty().mapNotNull { photo ->
+            val visit = visits[photo.optString("visitId")]
+            (visit ?: photo.optJSONObject("routeMatch"))?.let {
+                toLatLng(it) to MapPin(visit?.getString("id"), photo.getString("photoId"))
+            }
+        }.distinctBy { it.first }
+    }
+    val extent = remember { (routes.flatten() + (stops + photos).map { it.first }).distinct() }
     val cameraPadding = with(LocalDensity.current) { 28.dp.roundToPx() }
 
     if (!sdkReady || failed || extent.isEmpty()) {
@@ -89,7 +101,12 @@ internal fun TripMapPanel(map: JSONObject, modifier: Modifier) = key(map) {
                     view.post {
                         if (active) {
                             try {
-                                drawTrip(kakaoMap, routes, stops, extent, cameraPadding)
+                                drawTrip(kakaoMap, routes, stops, photos, extent, cameraPadding)
+                                kakaoMap.setOnLabelClickListener { _, _, label ->
+                                    val pin = label.tag as? MapPin ?: return@setOnLabelClickListener false
+                                    view.post { if (active) onPin(pin) }
+                                    true
+                                }
                                 ready = true
                             } catch (_: RuntimeException) {
                                 failed = true
@@ -132,7 +149,8 @@ private fun initializeKakao(context: Context): Boolean {
 private fun drawTrip(
     map: KakaoMap,
     routes: List<List<LatLng>>,
-    stops: List<LatLng>,
+    stops: List<Pair<LatLng, MapPin>>,
+    photos: List<Pair<LatLng, MapPin>>,
     extent: List<LatLng>,
     cameraPadding: Int,
 ) {
@@ -145,11 +163,33 @@ private fun drawTrip(
     val labelManager = checkNotNull(map.labelManager)
     val labelLayer = checkNotNull(labelManager.layer)
     val stopStyle = labelManager.addLabelStyles(LabelStyles.from(LabelStyle.from(markerIcon(Color.rgb(190, 70, 24)))))
-    stops.forEach { point -> labelLayer.addLabel(LabelOptions.from(point).setStyles(stopStyle)) }
+    val covered = photos.mapNotNull { it.second.visitId }.toSet()
+    stops.forEach { (point, pin) ->
+        if (pin.visitId !in covered) labelLayer.addLabel(
+            LabelOptions.from(point).setStyles(stopStyle).setTag(pin).setClickable(true)
+        )
+    }
     val isolatedPoints = routes.filter { it.size == 1 }.map { it.first() }
     if (isolatedPoints.isNotEmpty()) {
         val pointStyle = labelManager.addLabelStyles(LabelStyles.from(LabelStyle.from(markerIcon(Color.rgb(0, 101, 77)))))
         isolatedPoints.forEach { point -> labelLayer.addLabel(LabelOptions.from(point).setStyles(pointStyle)) }
+    }
+
+    if (photos.isNotEmpty()) {
+        val icon = Bitmap.createBitmap(58, 54, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val canvas = Canvas(icon)
+        paint.color = Color.rgb(42, 92, 190)
+        canvas.drawRoundRect(2f, 2f, 56f, 42f, 10f, 10f, paint)
+        paint.color = Color.WHITE
+        canvas.drawRoundRect(12f, 13f, 46f, 34f, 4f, 4f, paint)
+        canvas.drawRect(22f, 9f, 36f, 15f, paint)
+        paint.color = Color.rgb(42, 92, 190)
+        canvas.drawCircle(29f, 23f, 7f, paint)
+        val style = labelManager.addLabelStyles(LabelStyles.from(LabelStyle.from(icon)))
+        photos.forEach { (point, pin) ->
+            labelLayer.addLabel(LabelOptions.from(point).setStyles(style).setRank(100).setTag(pin).setClickable(true))
+        }
     }
 
     val camera = if (extent.size == 1) CameraUpdateFactory.newCenterPosition(extent.first(), 16)

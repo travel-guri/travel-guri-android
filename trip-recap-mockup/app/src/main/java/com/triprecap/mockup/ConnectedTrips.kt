@@ -208,6 +208,40 @@ internal class ConnectedTrips(context: Context, private val scope: CoroutineScop
         }
     }
 
+    suspend fun issueQr(id: String) = withContext(Dispatchers.IO) { checkNotNull(api).uploadLink(id) }
+
+    suspend fun share(id: String, revision: Long) = withContext(Dispatchers.IO) {
+        checkNotNull(api).share(id, revision)
+    }
+
+    suspend fun posts(limit: Int, offset: Int) = withContext(Dispatchers.IO) {
+        checkNotNull(api).posts(limit, offset).objects()
+    }
+
+    suspend fun post(id: String) = withContext(Dispatchers.IO) { checkNotNull(api).post(id) }
+    suspend fun unpublish(id: String) = withContext(Dispatchers.IO) { checkNotNull(api).unpublish(id) }
+
+    suspend fun recap(id: String, retry: Boolean) = withContext(Dispatchers.IO) {
+        val client = checkNotNull(api)
+        if (retry) client.retryRecap(id)
+        client.recap(id)
+    }
+
+    suspend fun photo(id: String, photo: String) = withContext(Dispatchers.IO) { checkNotNull(api).photo(id, photo) }
+
+    suspend fun changeMatch(id: String, photo: String, visit: String?) {
+        withContext(Dispatchers.IO) { checkNotNull(api).matchPhoto(id, photo, visit) }
+        refreshPhotos(id)
+    }
+
+    suspend fun refreshPhotos(id: String) {
+        val photos = withContext(Dispatchers.IO) { checkNotNull(api).photos(id) }
+        val current = tripMap ?: return
+        if (current.getJSONObject("trip").getString("id") == id) {
+            tripMap = JSONObject(current.toString()).put("photos", photos).apply { remove("photoError") }
+        }
+    }
+
     fun refresh() = network { refreshNow(it) }
     fun openTrip(id: String) = network { loadTrip(it, id) }
 
@@ -243,6 +277,13 @@ internal class ConnectedTrips(context: Context, private val scope: CoroutineScop
                 || route.getJSONObject("trip").getString("status") == "COMPLETED") {
                 client.visits(id).objects()
             } else emptyList()
+            try {
+                route.put("photos", client.photos(id))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: java.io.IOException) {
+                route.put("photoError", true)
+            }
             route to list
         }
         tripMap = draw

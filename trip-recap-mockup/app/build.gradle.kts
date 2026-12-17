@@ -57,6 +57,7 @@ android {
 }
 
 dependencies {
+    implementation("com.google.zxing:core:3.5.3")
     implementation("com.kakao.maps.open:android:2.15.2")
     implementation(libs.vehicle.sdk)
     implementation(libs.fused.location.sdk)
