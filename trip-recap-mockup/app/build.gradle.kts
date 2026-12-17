@@ -6,7 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-val apiUrl = providers.gradleProperty("travelGuriApiUrl").orElse("").get().trimEnd('/')
+val apiUrl = providers.gradleProperty("travelGuriApiUrl").orElse("https://3.36.70.188").get().trimEnd('/')
 require(apiUrl.isEmpty() || apiUrl.matches(Regex("""https://[A-Za-z0-9.:-]+|http://(10\.0\.2\.2|127\.0\.0\.1|localhost):[0-9]+"""))) {
     "Set travelGuriApiUrl to an HTTPS origin or a local development origin."
 }
