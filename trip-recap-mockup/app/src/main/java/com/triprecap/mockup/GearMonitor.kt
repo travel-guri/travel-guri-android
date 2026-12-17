@@ -1,9 +1,14 @@
 package com.triprecap.mockup
 
 import ai.pleos.playground.vehicle.Vehicle
+import ai.pleos.playground.vehicle.api.model.capability.AccessType
 import ai.pleos.playground.vehicle.constant.control.VehicleGear
 import ai.pleos.playground.vehicle.listener.GearSelectionListener
 import android.content.Context
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeout
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -56,6 +61,34 @@ class GearMonitor(context: Context) {
             onError(e)
             // 서비스 바인딩이 늦는 경우를 대비해 재시도
             main.postDelayed({ start() }, 1000)
+        }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    suspend fun readVin(): String = withTimeout(8_000) {
+        suspendCancellableCoroutine { continuation ->
+            val carInfo = vehicle.getCarInfo()
+            val onFailure: (Exception) -> Unit = {
+                if (continuation.isActive) continuation.resumeWithException(it)
+            }
+            carInfo.checkVINInfoCapabilities({ capability ->
+                if (continuation.isActive) {
+                    if (capability?.accessType in setOf(AccessType.READ, AccessType.READ_WRITE)) {
+                        carInfo.getVINInfo({ vin ->
+                            if (continuation.isActive) {
+                                val value = vin?.trim()?.uppercase(java.util.Locale.ROOT)
+                                if (value.isNullOrEmpty()) {
+                                    onFailure(IllegalStateException("차량 VIN을 받지 못했습니다."))
+                                } else {
+                                    continuation.resume(value)
+                                }
+                            }
+                        }, onFailure)
+                    } else {
+                        onFailure(IllegalStateException("이 차량에서 VIN 조회를 지원하지 않습니다."))
+                    }
+                }
+            }, onFailure)
         }
     }
 

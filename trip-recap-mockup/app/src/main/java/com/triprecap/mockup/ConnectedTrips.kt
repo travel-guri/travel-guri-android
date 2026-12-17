@@ -1,0 +1,267 @@
+package com.triprecap.mockup
+
+import ai.pleos.playground.location.fused.model.LocationData
+import ai.pleos.playground.vehicle.constant.control.VehicleGear
+import android.content.Context
+import android.location.Location
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.security.MessageDigest
+
+internal class ConnectedTrips(context: Context, private val scope: CoroutineScope) {
+
+    private val app = context.applicationContext
+    private val origin = BuildConfig.TRAVEL_GURI_API_URL
+    private val local = Mutex()
+    private var queue: RecordingQueue? = null
+    private var api: TravelApi? = null
+    private var vinConnected = false
+    private var latestGear: VehicleGear? = null
+    private var lastDistancePoint: LocationData? = null
+    private var meters = 0.0
+
+    var speedKph by mutableStateOf<Double?>(null)
+    var locationStatus by mutableStateOf<String?>(null)
+    var locationReady by mutableStateOf(false)
+    var currentLocation by mutableStateOf<LocationData?>(null)
+        private set
+    var syncStatus by mutableStateOf("Pleos 차량 연결을 기다리는 중")
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+    var ready by mutableStateOf(false)
+        private set
+    var recording by mutableStateOf(false)
+        private set
+    var distanceKm by mutableStateOf(0)
+        private set
+    var trips by mutableStateOf<List<JSONObject>>(emptyList())
+        private set
+    var tripMap by mutableStateOf<JSONObject?>(null)
+        private set
+    var visits by mutableStateOf<List<JSONObject>>(emptyList())
+        private set
+
+    fun connect(gear: GearMonitor) = scope.launch {
+        while (isActive && !vinConnected) {
+            try {
+                val vin = gear.readVin()
+                val namespace = withContext(Dispatchers.Default) {
+                    MessageDigest.getInstance("SHA-256").digest("$origin|$vin".toByteArray())
+                        .joinToString("") { "%02x".format(it) }
+                }
+                val (store, client) = withContext(Dispatchers.IO) {
+                    RecordingQueue(app, namespace) to TravelApi(origin, Installation(app, namespace))
+                }
+                scope.coroutineContext[Job]?.invokeOnCompletion { store.close() }
+                queue = store
+                api = client
+                recording = withContext(Dispatchers.IO) { store.active() }
+                vinConnected = true
+                ready = true
+                latestGear?.let(::gearChanged)
+                syncOrWait(store, client, vin)
+            } catch (exception: TimeoutCancellationException) {
+                syncStatus = "Pleos VIN 응답을 기다리는 중"
+                delay(3_000)
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                syncStatus = "차량 VIN 또는 설치 인증을 확인할 수 없습니다."
+                delay(3_000)
+            }
+        }
+    }
+
+    private suspend fun syncOrWait(store: RecordingQueue, client: TravelApi, vin: String) {
+        var enrolled = false
+        var firstRefresh = true
+        while (scope.isActive) {
+            var changed = false
+            try {
+                withContext(Dispatchers.IO) {
+                    if (!enrolled) {
+                        client.enroll(vin)
+                        enrolled = true
+                    }
+                    while (true) {
+                        val next = store.next() ?: break
+                        client.request(next.method, next.path, next.body)
+                        store.acknowledge(next)
+                        if (next.path.endsWith("/finish") || next.path.count { it == '/' } == 2) changed = true
+                    }
+                }
+                syncStatus = if (recording) "여행 기록 중" else "여행 기록 동기화됨"
+                if (changed || firstRefresh) {
+                    refreshNow(client)
+                    firstRefresh = false
+                }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: TravelApiError) {
+                syncStatus = if (!enrolled && exception.status == 409) {
+                    "이 차량의 기존 설치 인증을 확인해 주세요."
+                } else {
+                    "서버 응답 ${exception.status} · 기록은 기기에 보관 중"
+                }
+            } catch (exception: Exception) {
+                syncStatus = "서버 연결 대기 · 기록은 기기에 보관 중"
+            }
+            delay(3_000)
+        }
+    }
+
+    fun gearChanged(gear: VehicleGear?) {
+        latestGear = gear
+        val parked = isParked(gear) ?: return
+        val store = queue ?: return
+        val at = System.currentTimeMillis()
+        modifyLocal(action = { store.parks(parked, at) })
+    }
+
+    fun acceptLocation(sample: LocationData, recentSpeed: Double?) {
+        if (!sample.latitude.isFinite() || sample.latitude !in -90.0..90.0
+            || !sample.longitude.isFinite() || sample.longitude !in -180.0..180.0
+            || sample.timestampMillis <= (currentLocation?.timestampMillis ?: 0L)
+            || sample.timestampMillis > System.currentTimeMillis() + 30_000) return
+        currentLocation = sample
+        if (!recording) return
+        val store = queue ?: return
+        val previous = lastDistancePoint
+        if (previous == null || sample.timestampMillis - previous.timestampMillis >= 5_000) {
+            lastDistancePoint = sample
+            if (previous != null) {
+                val elapsed = (sample.timestampMillis - previous.timestampMillis) / 1000.0
+                val result = FloatArray(1)
+                Location.distanceBetween(previous.latitude, previous.longitude,
+                    sample.latitude, sample.longitude, result)
+                val leg = result[0]
+                if (elapsed <= 90 && leg >= 5 && leg / elapsed * 3.6 <= 240) {
+                    meters += leg.toDouble()
+                    distanceKm = (meters / 1000).toInt()
+                }
+            }
+        }
+        modifyLocal(action = { store.addPoint(sample.timestampMillis, sample.latitude, sample.longitude, recentSpeed) })
+    }
+
+    fun start() {
+        val store = queue ?: return
+        if (!locationReady || !ready || recording) return
+        val at = System.currentTimeMillis()
+        val parked = isParked(latestGear)
+        modifyLocal(
+            action = {
+                if (!store.active()) {
+                    store.start(at)
+                    if (parked != null) store.parks(parked, at)
+                }
+            },
+            completed = {
+                recording = true
+                meters = 0.0
+                distanceKm = 0
+                lastDistancePoint = null
+            },
+        )
+    }
+
+    fun finish() {
+        val store = queue ?: return
+        modifyLocal(action = { store.finish(System.currentTimeMillis()) }, completed = {
+            recording = false
+            lastDistancePoint = null
+        })
+    }
+
+    fun refresh() = network { refreshNow(it) }
+    fun openTrip(id: String) = network { loadTrip(it, id) }
+
+    fun saveVisit(tripId: String, id: String, visit: JSONObject, done: () -> Unit) = network {
+        withContext(Dispatchers.IO) { it.saveVisit(tripId, id, visit) }
+        loadTrip(it, tripId)
+        done()
+    }
+
+    fun excludeVisit(tripId: String, id: String, done: () -> Unit) = network {
+        withContext(Dispatchers.IO) { it.excludeVisit(tripId, id) }
+        loadTrip(it, tripId)
+        done()
+    }
+
+    private suspend fun refreshNow(client: TravelApi) {
+        val list = withContext(Dispatchers.IO) { client.listTrips().objects() }
+        trips = list
+        val currentId = tripMap?.getJSONObject("trip")?.getString("id")
+        val id = currentId?.takeIf { selected -> list.any { it.getString("id") == selected } }
+            ?: list.firstOrNull()?.getString("id")
+        if (id == null) {
+            tripMap = null
+            visits = emptyList()
+        } else loadTrip(client, id)
+    }
+
+    private suspend fun loadTrip(client: TravelApi, id: String) {
+        val (draw, allVisits) = withContext(Dispatchers.IO) {
+            val summary = client.trip(id)
+            val route = client.map(id)
+            val list = if (summary.getString("status") == "COMPLETED"
+                || route.getJSONObject("trip").getString("status") == "COMPLETED") {
+                client.visits(id).objects()
+            } else emptyList()
+            route to list
+        }
+        tripMap = draw
+        visits = allVisits
+    }
+
+    private fun network(action: suspend (TravelApi) -> Unit) {
+        val client = api ?: return
+        scope.launch {
+            try {
+                error = null
+                action(client)
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: TravelApiError) {
+                error = "요청을 처리하지 못했습니다. (HTTP ${exception.status})"
+            } catch (exception: Exception) {
+                error = "서버 연결을 확인해 주세요."
+            }
+        }
+    }
+
+    private fun modifyLocal(action: () -> Unit, completed: () -> Unit = {}) = scope.launch {
+        try {
+            local.withLock {
+                withContext(Dispatchers.IO) { action() }
+                completed()
+            }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            error = "차량에 여행 기록을 저장하지 못했습니다."
+        }
+    }
+
+    private fun isParked(gear: VehicleGear?): Boolean? = when (gear) {
+        VehicleGear.GEAR_PARK -> true
+        VehicleGear.GEAR_DRIVE, VehicleGear.GEAR_REVERSE, VehicleGear.GEAR_NEUTRAL -> false
+        else -> null
+    }
+}
+
+internal fun org.json.JSONArray.objects() = (0 until length()).map(::getJSONObject)

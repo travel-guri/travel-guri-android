@@ -1,11 +1,14 @@
 package com.triprecap.mockup
 
 import ai.pleos.playground.vehicle.constant.control.VehicleGear
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -34,19 +37,72 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     private lateinit var gearMonitor: GearMonitor
+    private var trips: ConnectedTrips? = null
+    private var location: PleosLocationMonitor? = null
+    private var speed: VehicleSpeedMonitor? = null
+    private val ridePermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        startLocation()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         gearMonitor = GearMonitor(this).also { it.start() }
-        setContent { DesignCanvas { App(gearMonitor) } }
+        if (BuildConfig.TRAVEL_GURI_API_URL.isNotEmpty()) {
+            val connected = ConnectedTrips(this, lifecycleScope)
+            trips = connected
+            location = PleosLocationMonitor(this, { connected.acceptLocation(it, speed?.recentSpeed()) },
+                { connected.locationStatus = it })
+            if (packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)) {
+                speed = VehicleSpeedMonitor(this) { connected.speedKph = it }
+            }
+            connected.connect(gearMonitor)
+        }
+        setContent { DesignCanvas { App(gearMonitor, trips, ::requestRidePermissions) } }
     }
+
+    override fun onStart() {
+        super.onStart()
+        startLocation()
+    }
+
+    override fun onStop() {
+        location?.stop()
+        speed?.stop()
+        trips?.locationReady = false
+        super.onStop()
+    }
+
+    private fun requestRidePermissions() {
+        if (gearMonitor.gear != VehicleGear.GEAR_PARK) return
+        val needed = mutableListOf(PLEOS_LOCATION, VEHICLE_SPEED).filterNot { hasPermission(it) }
+        if (needed.isEmpty()) startLocation()
+        else ridePermissions.launch(needed.toTypedArray())
+    }
+
+    private fun startLocation() {
+        val connected = trips ?: return
+        if (hasPermission(VEHICLE_SPEED)) speed?.start()
+        if (hasPermission(PLEOS_LOCATION)) {
+            connected.locationReady = location?.start() == true
+        } else {
+            connected.locationStatus = "주차 상태에서 Pleos 위치 권한을 허용해 주세요."
+        }
+    }
+
+    private fun hasPermission(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     override fun onDestroy() {
         gearMonitor.stop()
         super.onDestroy()
+    }
+
+    private companion object {
+        const val PLEOS_LOCATION = "pleos.car.permission.FUSED_LOCATION"
+        const val VEHICLE_SPEED = "android.car.permission.CAR_SPEED"
     }
 }
 
@@ -65,12 +121,12 @@ private fun DesignCanvas(content: @Composable BoxScope.() -> Unit) {
 }
 
 @Composable
-private fun BoxScope.App(gearMonitor: GearMonitor) {
+private fun BoxScope.App(gearMonitor: GearMonitor, connected: ConnectedTrips?, requestPermissions: () -> Unit) {
     val state = remember { AppState() }
 
     // SDK를 쓸 수 없는 환경(일반 에뮬레이터 등)에서만 데모 토글로 전환
     var demoDriving by remember { mutableStateOf(false) }
-    val sdkUnavailable = !gearMonitor.connected && gearMonitor.error != null
+    val sdkUnavailable = connected == null && !gearMonitor.connected && gearMonitor.error != null
     val driving = when {
         gearMonitor.connected -> gearMonitor.isDriving // 기어 미확인/오류면 주행으로 간주
         sdkUnavailable -> demoDriving
@@ -94,6 +150,13 @@ private fun BoxScope.App(gearMonitor: GearMonitor) {
             val latency = SystemClock.elapsedRealtime() - gearMonitor.lastSignalAt
             Log.i(GearMonitor.TAG, "screen switched driving=$driving latency=${latency}ms")
         }
+    }
+
+    if (connected != null) {
+        LaunchedEffect(gearMonitor.gear) { connected.gearChanged(gearMonitor.gear) }
+        Cluster(connected.speedKph?.roundToInt(), gear, driving)
+        if (driving) ConnectedDriving(connected) else ConnectedTripScreen(connected, requestPermissions)
+        return
     }
 
     var km by remember { mutableIntStateOf(0) }
@@ -161,11 +224,11 @@ private fun BoxScope.App(gearMonitor: GearMonitor) {
 // ───────────────────────── 차량 계기판 (왼쪽 172) ─────────────────────────
 
 @Composable
-private fun BoxScope.Cluster(speed: Int, gear: String, driving: Boolean) {
+private fun BoxScope.Cluster(speed: Int?, gear: String, driving: Boolean) {
     Box(Modifier.at(0, 0, 172, 560).background(C.Cluster)) {
         T("DRIVING VIEW", 11, C.Muted, bold = true, modifier = Modifier.at(20, 22))
         Row(Modifier.at(17, 42)) {
-            T("$speed", 62, bold = true)
+            T(speed?.toString() ?: "—", 62, bold = true)
             T("km/h", 14, C.Muted, modifier = Modifier.padding(start = 9.dp, top = 45.dp))
         }
         listOf("P", "R", "N", "D").forEachIndexed { i, g ->

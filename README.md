@@ -2,7 +2,7 @@
 
 차량의 실제 주행 경로와 여행 중 찍은 사진을 연결해 여행 리캡을 자동으로 만들어 주는 Pleos Connect 앱입니다.
 
-현재 저장소에는 기획 의도를 보여 주는 목업 앱이 들어 있습니다. 화면에 나오는 여행·사진·게시글은 고정된 예시 데이터이고, 주행/주차 화면 전환만 Pleos Vehicle SDK의 실제 기어 신호로 동작합니다.
+기본 실행은 목업 모드입니다. 화면에는 예시 여행·사진·게시글이 표시되고, 주행과 주차 화면은 Pleos Vehicle SDK의 기어 신호로 전환됩니다. 서버 주소를 지정해 빌드하면 실제 여행 기록을 사용할 수 있습니다.
 
 | 경로 | 내용 |
 | --- | --- |
@@ -43,6 +43,26 @@ Android Studio에서 실행하려면 `trip-recap-mockup` 폴더를 프로젝트�
 3. 기어를 P로 변경: "여행을 마칠까요?" 팝업 → "여행 종료" → 리캡 생성
 4. "리캡 보기"에서 리캡 확인, 사진 추가(QR), 게시판 공유
 5. 캘린더 탭에서 지난 여행을 골라 지도로 다시 보기
+
+## Pleos 차량 앱과 여행 서버 연결
+
+`trip-recap-mockup`을 Android Studio에서 연다. 차량 ID는 Pleos Vehicle SDK 2.3.2의 VIN 조회, 위치는 FusedLocation SDK 1.1.3, 차량 속도는 Pleos 개발 가이드가 안내하는 AAOS `PERF_VEHICLE_SPEED`를 사용한다. 위치 신뢰도 값은 서버의 미터 단위 정확도로 변환하지 않는다.
+
+서버를 로컬에서 8080으로 실행한 후 Pleos 에뮬레이터용 APK를 빌드한다.
+
+```bash
+cd trip-recap-mockup
+./gradlew :app:assembleDebug -PtravelGuriApiUrl=http://10.0.2.2:8080
+```
+
+실차 또는 원격 환경에서는 `-PtravelGuriApiUrl=https://서버호스트`로 지정하고, 주차 후 앱에서 **위치 연결**을 눌러 Pleos 위치 권한을 허용한다. URL을 비워 빌드하면 시연 화면이 열리고 서버 연결은 꺼진다.
+
+- 차량 VIN 조회에 성공하면 설치 인증으로 서버에 등록한다. 차량별 설치 정보와 전송 대기 기록은 기기에 저장한다.
+- 여행을 시작한 뒤 기어 신호에 따라 구간을 만들고, 유효한 위치를 기록한다. 중간에 주차하면 정차 근거가 될 위치를 계속 수집한다. 이동을 재개할 때 새 구간을 시작한다.
+- 앱 화면이 활성화된 동안 위치를 수집한다. 연결이 끊겨도 기기에 기록하며 서버 응답을 받은 요청부터 전송 대기에서 제거한다. 앱을 다시 열면 저장된 기록을 이어서 보낸다.
+- 여행 목록에서 실제 경로와 방문지를 볼 수 있고, 완료된 여행의 방문지를 추가·수정·제외할 수 있다. 경로 화면은 좌표 기반으로 경로와 방문점을 그린다.
+
+[Pleos VIN API](https://document.pleos.ai/docs/pleos-only/connect-sdk-pleos/Vehicle/vehicle/ai.pleos.playground.vehicle.api/car-info/get-v-i-n-info) · [Pleos 위치 데이터 접근](https://document.pleos.ai/docs/pleos-only/connect-sdk-pleos/FusedLocation/location-data-access)
 
 ## 테스트 환경 및 필요한 설정
 
