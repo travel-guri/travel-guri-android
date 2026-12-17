@@ -80,6 +80,12 @@ internal fun BoxScope.PhotoPanel(trips: ConnectedTrips, map: JSONObject, trip: J
         delay((link.expires.toEpochMilli() - System.currentTimeMillis()).coerceAtLeast(0))
         expired = true
     }
+    LaunchedEffect(qr, expired) {
+        if (qr != null && !expired) while (true) {
+            delay(5000)
+            if (!busy) submit { trips.refreshPhotos(id) }
+        }
+    }
     LaunchedEffect(photoId, retry) {
         if (photoId == null) return@LaunchedEffect
         imageError = false
@@ -111,7 +117,7 @@ internal fun BoxScope.PhotoPanel(trips: ConnectedTrips, map: JSONObject, trip: J
         } else {
             T(if (expired) "QR이 만료되었습니다" else "휴대폰으로 사진 추가", 18, bold = true,
                 modifier = Modifier.at(24, 116))
-            T("어디서든 원본을 올리세요.\n사진 속 촬영 위치와 시각으로\n방문지를 찾습니다.\n\n업로드 후 새로고침하세요.",
+            T("어디서든 원본을 올리세요.\n사진 속 촬영 위치와 시각으로\n방문지를 찾습니다.\n\nQR 발급 후 자동으로 갱신돼요.",
                 15, C.Muted, modifier = Modifier.at(24, 164))
         }
         Btn(if (link == null) "사진 추가 · QR 발급" else "QR 재발급", Modifier.at(24, 380, 234, 48)) {

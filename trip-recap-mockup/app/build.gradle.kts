@@ -60,6 +60,7 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.kakao.maps.open:android:2.15.2")
     implementation(libs.vehicle.sdk)
+    implementation("ai.pleos.playground:NaviHelper:3.0.5")
     implementation(libs.fused.location.sdk)
     implementation(libs.kotlin.reflect)
 

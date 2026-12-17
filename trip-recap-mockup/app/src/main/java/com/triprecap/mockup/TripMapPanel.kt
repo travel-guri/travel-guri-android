@@ -6,17 +6,30 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.offset
+import com.kakao.vectormap.label.Label
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -45,12 +58,20 @@ internal data class MapPin(val visitId: String?, val photoId: String? = null)
 private var kakaoInitialized = false
 
 @Composable
-internal fun TripMapPanel(map: JSONObject, modifier: Modifier, onPin: (MapPin) -> Unit) = key(map) {
+internal fun TripMapPanel(
+    map: JSONObject,
+    modifier: Modifier,
+    initialPoint: LatLng? = null,
+    focus: JSONObject? = null,
+    showZoomControls: Boolean = true,
+    onPick: ((LatLng) -> Unit)? = null,
+    loadPhoto: (suspend (String) -> Bitmap)? = null,
+    onPin: (MapPin) -> Unit = {},
+) = key(map, initialPoint) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val sdkReady = remember(context) { initializeKakao(context) }
     var failed by remember { mutableStateOf(false) }
-    var ready by remember { mutableStateOf(false) }
     val routes = remember {
         map.getJSONArray("track").objects().map { session ->
             session.getJSONArray("points").objects().map(::toLatLng).distinctAdjacent()
@@ -73,7 +94,11 @@ internal fun TripMapPanel(map: JSONObject, modifier: Modifier, onPin: (MapPin) -
     val extent = remember { (routes.flatten() + (stops + photos).map { it.first }).distinct() }
     val cameraPadding = with(LocalDensity.current) { 28.dp.roundToPx() }
 
-    if (!sdkReady || failed || extent.isEmpty()) {
+    if (onPick != null && (!sdkReady || failed)) {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            T("지도를 열 수 없습니다. 연결을 확인해 주세요.", 14, C.Text)
+        }
+    } else if (!sdkReady || failed || (extent.isEmpty() && onPick == null)) {
         Box(modifier) {
             RoutePlot(map, Modifier.fillMaxSize())
             if (extent.isNotEmpty()) {
@@ -82,9 +107,51 @@ internal fun TripMapPanel(map: JSONObject, modifier: Modifier, onPin: (MapPin) -
         }
     } else {
         val view = remember(context) { MapView(context) }
+        var readyMap by remember(view, owner) { mutableStateOf<KakaoMap?>(null) }
+        LaunchedEffect(readyMap, focus) {
+            if (focus != null) readyMap?.moveCamera(CameraUpdateFactory.newCenterPosition(toLatLng(focus), 16))
+            else if (initialPoint == null && extent.size > 1) readyMap?.moveCamera(CameraUpdateFactory.fitMapPoints(extent.toTypedArray(), cameraPadding, 17))
+        }
+        val labels = remember(view, owner) { mutableMapOf<String, Label>() }
+        LaunchedEffect(readyMap) {
+            if (readyMap == null || loadPhoto == null) return@LaunchedEffect
+            for ((id, label) in labels.toMap()) {
+                try {
+                    val icon = withContext(Dispatchers.Default) { thumbnail(loadPhoto(id)) }
+                    val styles = readyMap?.labelManager?.addLabelStyles(LabelStyles.from(LabelStyle.from(icon)))
+                    if (styles != null) label.changeStyles(styles, false)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Keep the clickable camera marker if this photo is unavailable.
+                }
+            }
+        }
         Box(modifier.background(C.Card)) {
-            AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
-            if (!ready) T("카카오맵을 여는 중", 12, C.Muted, modifier = Modifier.padding(8.dp))
+            AndroidView(factory = { view }, modifier = Modifier.fillMaxSize(), onRelease = { it.finish() })
+            val cameraMap = readyMap
+            if (cameraMap == null) {
+                T("카카오맵을 여는 중", 12, C.Muted, modifier = Modifier.padding(8.dp))
+            } else {
+                if (onPick != null) {
+                    CenterPin()
+                    Btn("이 위치로 지정", Modifier.align(Alignment.BottomEnd).padding(12.dp).size(134.dp, 40.dp)) {
+                        cameraMap.cameraPosition?.position?.let(onPick)
+                    }
+                }
+                if (showZoomControls) Column(
+                    Modifier.align(Alignment.BottomStart).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    val button = Modifier.size(40.dp)
+                    Btn("+", button.semantics { contentDescription = "지도 확대" }, BtnKind.CARD, 22) {
+                        cameraMap.moveCamera(CameraUpdateFactory.zoomIn())
+                    }
+                    Btn("−", button.semantics { contentDescription = "지도 축소" }, BtnKind.CARD, 22) {
+                        cameraMap.moveCamera(CameraUpdateFactory.zoomOut())
+                    }
+                }
+            }
         }
         DisposableEffect(view, owner) {
             var active = true
@@ -95,19 +162,19 @@ internal fun TripMapPanel(map: JSONObject, modifier: Modifier, onPin: (MapPin) -
                     view.post { if (active) failed = true }
                 }
             }, object : KakaoMapReadyCallback() {
-                override fun getPosition(): LatLng = extent.first()
+                override fun getPosition(): LatLng = initialPoint ?: extent.firstOrNull() ?: LatLng.from(37.5665, 126.9780)
 
                 override fun onMapReady(kakaoMap: KakaoMap) {
                     view.post {
                         if (active) {
                             try {
-                                drawTrip(kakaoMap, routes, stops, photos, extent, cameraPadding)
+                                drawTrip(kakaoMap, routes, stops, photos, extent, cameraPadding, labels, initialPoint)
                                 kakaoMap.setOnLabelClickListener { _, _, label ->
                                     val pin = label.tag as? MapPin ?: return@setOnLabelClickListener false
                                     view.post { if (active) onPin(pin) }
                                     true
                                 }
-                                ready = true
+                                readyMap = kakaoMap
                             } catch (_: RuntimeException) {
                                 failed = true
                             }
@@ -153,6 +220,8 @@ private fun drawTrip(
     photos: List<Pair<LatLng, MapPin>>,
     extent: List<LatLng>,
     cameraPadding: Int,
+    labels: MutableMap<String, Label>,
+    initialPoint: LatLng?,
 ) {
     val lineLayer = checkNotNull(map.routeLineManager?.layer)
     val lineStyle = RouteLineStyles.from(RouteLineStyle.from(7f, Color.rgb(0, 101, 77)))
@@ -162,11 +231,10 @@ private fun drawTrip(
 
     val labelManager = checkNotNull(map.labelManager)
     val labelLayer = checkNotNull(labelManager.layer)
-    val stopStyle = labelManager.addLabelStyles(LabelStyles.from(LabelStyle.from(markerIcon(Color.rgb(190, 70, 24)))))
     val covered = photos.mapNotNull { it.second.visitId }.toSet()
-    stops.forEach { (point, pin) ->
+    stops.forEachIndexed { index, (point, pin) ->
         if (pin.visitId !in covered) labelLayer.addLabel(
-            LabelOptions.from(point).setStyles(stopStyle).setTag(pin).setClickable(true)
+            LabelOptions.from(point).setStyles(labelManager.addLabelStyles(LabelStyles.from(LabelStyle.from(numberIcon(index+1))))).setTag(pin).setClickable(true)
         )
     }
     val isolatedPoints = routes.filter { it.size == 1 }.map { it.first() }
@@ -188,11 +256,14 @@ private fun drawTrip(
         canvas.drawCircle(29f, 23f, 7f, paint)
         val style = labelManager.addLabelStyles(LabelStyles.from(LabelStyle.from(icon)))
         photos.forEach { (point, pin) ->
-            labelLayer.addLabel(LabelOptions.from(point).setStyles(style).setRank(100).setTag(pin).setClickable(true))
+            val label = labelLayer.addLabel(LabelOptions.from(point).setStyles(style).setRank(100).setTag(pin).setClickable(true))
+            if (label != null && pin.photoId != null) labels[pin.photoId] = label
         }
     }
 
-    val camera = if (extent.size == 1) CameraUpdateFactory.newCenterPosition(extent.first(), 16)
+    val camera = if (initialPoint != null) CameraUpdateFactory.newCenterPosition(initialPoint, 16)
+    else if (extent.isEmpty()) return
+    else if (extent.size == 1) CameraUpdateFactory.newCenterPosition(extent.first(), 16)
     else CameraUpdateFactory.fitMapPoints(extent.toTypedArray(), cameraPadding, 17)
     map.moveCamera(camera)
 }
@@ -213,3 +284,55 @@ private fun toLatLng(json: JSONObject): LatLng =
 
 private fun List<LatLng>.distinctAdjacent(): List<LatLng> =
     filterIndexed { index, point -> index == 0 || point != this[index - 1] }
+
+@Composable
+private fun BoxScope.CenterPin() {
+    androidx.compose.foundation.Canvas(Modifier.align(Alignment.Center).offset(y = (-18).dp).size(30.dp, 36.dp)) {
+        val red = androidx.compose.ui.graphics.Color(0xFFDC4235)
+        val tip = androidx.compose.ui.graphics.Path().apply {
+            moveTo(4.dp.toPx(), 20.dp.toPx())
+            lineTo(size.width / 2, size.height)
+            lineTo(26.dp.toPx(), 20.dp.toPx())
+            close()
+        }
+        drawPath(tip, red)
+        val center = androidx.compose.ui.geometry.Offset(size.width / 2, 14.dp.toPx())
+        drawCircle(red, 14.dp.toPx(), center)
+        drawCircle(androidx.compose.ui.graphics.Color.White, 6.dp.toPx(), center)
+    }
+}
+
+private fun thumbnail(source: Bitmap): Bitmap {
+    val icon = Bitmap.createBitmap(76, 68, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(icon)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    paint.color = Color.WHITE
+    canvas.drawRoundRect(0f, 0f, 76f, 60f, 10f, 10f, paint)
+    canvas.drawPath(android.graphics.Path().apply {
+        moveTo(30f, 59f)
+        lineTo(38f, 68f)
+        lineTo(46f, 59f)
+        close()
+    }, paint)
+    val crop = android.media.ThumbnailUtils.extractThumbnail(source, 70, 54)
+    paint.shader = android.graphics.BitmapShader(crop, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+    canvas.translate(3f, 3f)
+    canvas.drawRoundRect(0f, 0f, 70f, 54f, 8f, 8f, paint)
+    return icon
+}
+
+private fun numberIcon(order: Int): Bitmap {
+    val image = Bitmap.createBitmap(44,44, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(image)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    paint.color = Color.WHITE
+    canvas.drawCircle(22f,22f,21f,paint)
+    paint.color = Color.rgb(0,101,77)
+    canvas.drawCircle(22f,22f,18f,paint)
+    paint.color = Color.WHITE
+    paint.textAlign = Paint.Align.CENTER
+    paint.textSize = if (order < 100) 22f else 16f
+    paint.isFakeBoldText = true
+    canvas.drawText(order.toString(),22f,22f-(paint.ascent()+paint.descent())/2,paint)
+    return image
+}

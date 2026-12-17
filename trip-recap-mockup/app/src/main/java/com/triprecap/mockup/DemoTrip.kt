@@ -37,7 +37,10 @@ internal suspend fun TravelApi.importDemoTrip(assets: AssetManager): String {
     val missing = (0 until stops.length()).filter { key("photo-$it") !in existing }
     if (missing.isEmpty()) return id
     val url = uploadLink(id).getString("uploadUrl")
-    require(url.startsWith(BuildConfig.TRAVEL_GURI_API_URL + "/upload/"))
+    val upload = URL(url)
+    require(upload.protocol == "https" && upload.userInfo == null &&
+        upload.path.matches(Regex("/upload/[A-Za-z0-9_-]{43}")) &&
+        upload.query == null && upload.ref == null)
     for (i in missing) {
         coroutineContext.ensureActive()
         val connection = URL("$url/photos").openConnection() as HttpURLConnection

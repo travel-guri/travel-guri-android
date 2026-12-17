@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
@@ -361,8 +362,8 @@ private fun indexDays(month: YearMonth, trips: List<JSONObject>): Map<Int, List<
 }
 
 @Composable
-internal fun BoxScope.ConnectedCalendar(trips: ConnectedTrips, close: () -> Unit) {
-    var date by remember { mutableStateOf(LocalDate.now(calendarZone)) }
+internal fun BoxScope.ConnectedCalendar(trips: ConnectedTrips, date: LocalDate, change: (LocalDate) -> Unit, open: (Tab) -> Unit) {
+
     val month = YearMonth.from(date)
     var retry by remember { mutableStateOf(0) }
     var days by remember(month, retry) { mutableStateOf<Map<Int, List<JSONObject>>?>(null) }
@@ -377,33 +378,36 @@ internal fun BoxScope.ConnectedCalendar(trips: ConnectedTrips, close: () -> Unit
         }
     }
 
-    Box(Modifier.at(172, 0, 1028, 560).background(C.Base)) {
-        NavButton("‹", 22, true) { date = date.minusMonths(1) }
+    Box(Modifier.at(172, 65, 1028, 495).background(C.Base)) {
+        NavButton("‹", 22, true) { change(date.minusMonths(1)) }
         T("${month.year}년 ${month.monthValue}월", 24, bold = true, modifier = Modifier.at(70, 19))
-        NavButton("›", 220, true) { date = date.plusMonths(1) }
-        Btn("여행 기록", Modifier.at(864, 18, 140, 40), BtnKind.SELECTION) { close() }
+        NavButton("›", 220, true) { change(date.plusMonths(1)) }
+        Btn("여행 기록", Modifier.at(864, 18, 140, 40), BtnKind.SELECTION) { open(Tab.MAP) }
         "일월화수목금토".forEachIndexed { i, label ->
             Box(Modifier.at(22 + i * 85, 71, 79, 27), contentAlignment = Alignment.Center) {
                 T(label.toString(), 14, C.Muted, bold = true)
             }
         }
         val lead = month.atDay(1).dayOfWeek.value % 7
+        val weeks = (lead + month.lengthOfMonth() + 6) / 7
+        val rowHeight = 390 / weeks
         for (day in 1..month.lengthOfMonth()) {
             val cell = lead + day - 1
             val selected = date.dayOfMonth == day
             val shape = RoundedCornerShape(8.dp)
-            val outline = if (selected) Modifier.border(3.dp, C.Green, shape) else Modifier
-            Box(Modifier.at(22 + cell % 7 * 85, 105 + cell / 7 * 67, 79, 60)
-                .clip(shape).background(C.Card).then(outline).tap { date = month.atDay(day) }) {
-                T("$day", 15, bold = true, modifier = Modifier.at(9, 6))
-                days?.get(day)?.let {
-                    T("여행 ${it.size}건", 12, C.Green, bold = true, modifier = Modifier.at(9, 32))
-                }
+            val outline = if (selected) Modifier.border(1.5.dp, C.Green, shape) else Modifier
+            Box(Modifier.at(22 + cell % 7 * 85, 97 + cell / 7 * rowHeight, 79, rowHeight - 6)
+                .clip(shape).background(C.Card).then(outline).tap { change(month.atDay(day)) }) {
+                val extra = days?.get(day).orEmpty().size - 2
+                if (extra > 0) T("+$extra",12,C.Green,modifier=Modifier.at(7,6))
+                T("$day", 14, if (selected) C.Green else C.Text, bold = true,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 9.dp))
             }
         }
+        days?.let { TripBars(it, lead, weeks, rowHeight) }
         T("${date.monthValue}월 ${date.dayOfMonth}일", 22, bold = true, modifier = Modifier.at(650, 24))
         val selectedTrips = days?.get(date.dayOfMonth).orEmpty()
-        LazyColumn(Modifier.at(650, 92, 350, 428), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.at(650, 66, 350, 423), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when {
                 failed -> item {
                     T("여행을 불러오지 못했습니다", 16, C.Muted)
@@ -412,15 +416,88 @@ internal fun BoxScope.ConnectedCalendar(trips: ConnectedTrips, close: () -> Unit
                 days == null -> item { T("여행을 불러오는 중", 16, C.Muted) }
                 selectedTrips.isEmpty() -> item { T("이날은 기록된 여행이 없습니다", 16, C.Muted) }
                 else -> items(selectedTrips, key = { it.getString("id") }) { trip ->
-                    val start = Instant.parse(trip.getString("startedAt")).atZone(calendarZone)
-                    val time = start.format(java.time.format.DateTimeFormatter.ofPattern("MM.dd HH:mm"))
-                    T("$time 시작 · ${tripStatus(trip.getString("status"))}", 14, C.Muted)
-                    Btn(trip.getString("title"), Modifier.size(340.dp, 50.dp), BtnKind.SELECTION) {
-                        trips.openTrip(trip.getString("id"))
-                        close()
+                    val id = trip.getString("id")
+                    var preview by remember(id) { mutableStateOf<JSONObject?>(null) }
+                    LaunchedEffect(id) {
+                        try { preview = trips.preview(id) }
+                        catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { preview = null }
+                    }
+                    Column(Modifier.background(C.Card, RoundedCornerShape(14.dp)).padding(12.dp),
+                        verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        T(trip.calendarTitle(),20,bold=true)
+                        T("${localTime(trip.getString("startedAt"))} – ${localTime(trip.optString("endedAt"))}",13,C.Muted)
+                        preview?.let { map ->
+                            val visits = map.getJSONArray("visits").objects().sortedBy { it.optInt("visitOrder") }
+                            // Leave room for both endpoint markers at the SDK's widest zoom.
+                            val latitudes = visits.map { it.getDouble("latitude") }
+                            val wide = latitudes.isNotEmpty() && latitudes.max() - latitudes.min() > 2.0
+                            val scale = if (wide) 0.62f else 1f
+                            Box(Modifier.size(320.dp,204.dp).clip(RoundedCornerShape(10.dp))) {
+                                TripMapPanel(map, Modifier.at(0,0,320 / scale,204 / scale).graphicsLayer {
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f,0f)
+                                    scaleX = scale
+                                    scaleY = scale
+                                }, showZoomControls = false, loadPhoto = { key -> trips.photo(id,key) })
+                            }
+                            if (visits.size >= 2) {
+                                val names = visits.map { it.getString("displayName") }
+                                val route = if (names.size <= 3) names.joinToString(" → ")
+                                    else "${names.first()} → ${names.size - 2}곳 경유 → ${names.last()}"
+                                T(route, 14, bold = true, maxLines = 2)
+                            }
+                        }
+                        T("${distanceText(trip.optLong("totalDistanceM"))} · ${durationText(trip.optLong("drivingDurationSec"))}${preview?.optJSONArray("photos")?.let { " · 사진 ${it.length()}장" }.orEmpty()}",15,C.Green)
+                        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Btn("지도에서 보기", Modifier.size(156.dp,44.dp), BtnKind.SELECTION) { trips.openTrip(id) { open(Tab.MAP) } }
+                            if (trip.optString("status")=="COMPLETED") Btn("리캡 보기", Modifier.size(156.dp,44.dp)) { trips.openTrip(id) { open(Tab.RECAP) } }
+                        }
                     }
                 }
             }
         }
     }
+}
+
+
+// Reserve the same row across every occupied day of a week.
+@Composable
+private fun BoxScope.TripBars(days: Map<Int, List<JSONObject>>, lead: Int, weeks: Int, rowHeight: Int) {
+    for (week in 0 until weeks) {
+        val first = week * 7 - lead + 1
+        val singleLane = (0..6).all { days[first + it].orEmpty().size <= 1 }
+        val occupiedUntil = intArrayOf(-1, -1)
+        val weekTrips = (0..6).flatMap { days[first + it].orEmpty() }
+            .distinctBy { it.getString("id") }.sortedBy { Instant.parse(it.getString("startedAt")) }
+        for (trip in weekTrips) {
+            val columns = (0..6).filter { days[first + it]?.contains(trip) == true }
+            val start = columns.first()
+            val end = columns.last()
+            val lane = occupiedUntil.indexOfFirst { it < start }
+            if (lane < 0) continue
+            occupiedUntil[lane] = end
+            val left = if (days[first - 1]?.contains(trip) == true) 0.dp else 8.dp
+            val right = if (days[first + 7]?.contains(trip) == true) 0.dp else 8.dp
+            val shape = RoundedCornerShape(left, right, right, left)
+            val title = trip.calendarTitle()
+            val compact = start == end && title.length > 6
+            val height = if (singleLane) 20 else 15
+            val top = if (singleLane) (rowHeight * 0.40f).toInt() else 24
+            val inset = if (compact) 4 else 6
+            Box(Modifier.at(22 + start * 85 + inset, 97 + week * rowHeight + top + lane * 16,
+                79 + (end - start) * 85 - 2 * inset, height)
+                .background(Color(0xFF37413E), shape)
+                .padding(horizontal = if (compact) 1.dp else 5.dp),
+                contentAlignment = Alignment.CenterStart) {
+                Text(title, color = Color(0xFFD3DCD8), fontSize = if (compact) 10.5.sp else 12.sp,
+                    fontWeight = FontWeight.Medium, lineHeight = 14.sp, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+private fun JSONObject.calendarTitle(): String {
+    val title = getString("title")
+    return title.removePrefix("[시연]").trimStart().ifBlank { title }
 }

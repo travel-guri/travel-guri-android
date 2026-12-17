@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
 
 private enum class ItemKind { OWNED, BUY, LOCKED }
 
-private class Item(
+private data class Item(
     val name: String,
     @DrawableRes val res: Int,
     /** 장착하지 않았을 때의 상태 줄 */
@@ -93,7 +93,7 @@ private val ITEMS: Map<String, List<Item>> = mapOf(
 private fun findItem(category: String, name: String?): Item? =
     ITEMS[category]?.firstOrNull { it.name == name }
 
-private class Souvenir(
+private data class Souvenir(
     val region: String,
     val name: String,
     val status: String,
@@ -142,16 +142,111 @@ private fun Dot(color: Color) = Box(Modifier.size(7.dp).background(color, Circle
 
 /** 1028x495 영역 (프레임 좌표에서 172, 65 를 뺀 좌표) */
 @Composable
-fun BoxScope.CharacterBody(state: AppState) {
+fun BoxScope.CharacterBody(state: AppState) = CharacterContent(state, null)
+
+private data class Wardrobe(val km: Int, val regions: Set<String>, val night: Boolean, val prefs: android.content.SharedPreferences, val synced: Boolean = true)
+
+@Composable
+internal fun BoxScope.LiveCharacter(trips: ConnectedTrips, board: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("travel_wardrobe_${BuildConfig.TRAVEL_GURI_API_URL.hashCode()}",0) }
+    val state = remember {
+        AppState().apply {
+            equipped.clear()
+            CATEGORIES.forEach { key ->
+                val default = ITEMS.getValue(key).firstOrNull { it.status=="기본 아이템" }?.name
+                prefs.getString(key,default)?.let { equipped[key]=it }
+            }
+        }
+    }
+    var progress by remember { mutableStateOf<Wardrobe?>(null) }
+    androidx.compose.runtime.LaunchedEffect(trips.trips) {
+        try {
+            val data = trips.progress()
+            val regions = data.getJSONArray("regions")
+            progress = Wardrobe(data.getInt("km"),(0 until regions.length()).map { regions.getString(it) }.toSet(),data.getBoolean("night"),prefs)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) {
+            val km = trips.trips.filter { it.optString("status")=="COMPLETED" }.sumOf { it.optLong("totalDistanceM") } / 1000
+            progress = Wardrobe(km.toInt(),emptySet(),false,prefs,false)
+            android.widget.Toast.makeText(context,"서버 진행도를 불러오지 못해 현재 목록 거리만 표시해요.",0).show()
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(state.tab) { if (state.tab==Tab.BOARD) board() }
+    progress?.let { CharacterContent(state,it) } ?: T("여행 기록을 모으는 중…",18,modifier=Modifier.at(40,40))
+}
+
+@Composable
+private fun BoxScope.CharacterContent(state: AppState, live: Wardrobe?) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val dex = if (live == null) SOUVENIRS else SOUVENIRS.map { s ->
+        val region = s.region.substringAfterLast(" · ")
+        val owned = region in live.regions
+        s.copy(name=if (owned && s.item==null) "$region 방문 배지" else s.name, unlocked=owned, status=if (owned) "첫 방문 기념품" else "$region 방문 시 획득",chip=if (owned) null else "게시판 보기 ›")
+    }
+    val total = dex.count { it.unlocked }
+    var owned by remember { mutableStateOf(live?.prefs?.getStringSet("owned",emptySet()).orEmpty()) }
+    var balance by remember(live) { mutableStateOf(if (live == null) 412 else (live.km-live.prefs.getInt("spent",0)).coerceAtLeast(0)) }
+    val km = live?.km ?: 412
     var category by remember { mutableStateOf("옷") }
     var showDex by remember { mutableStateOf(false) }
+    val unlocked = dex.filter { it.unlocked }.map { it.region }.toSet()
+    var gains by remember(live) { mutableStateOf(if (live?.synced == true)
+        unlocked - live.prefs.getStringSet("seen",emptySet()).orEmpty() else emptySet()) }
+    if (gains.isNotEmpty() && live != null) {
+        val first = dex.first { it.region in gains }
+        fun acknowledge() {
+            live.prefs.edit().putStringSet("seen",unlocked).apply()
+            gains = emptySet()
+        }
+        androidx.compose.ui.window.Dialog(onDismissRequest=::acknowledge) {
+            Column(Modifier.background(C.Card,RoundedCornerShape(18.dp)).padding(20.dp),
+                verticalArrangement=Arrangement.spacedBy(10.dp), horizontalAlignment=Alignment.CenterHorizontally) {
+                T("새 기념품을 얻었구리!",22,C.Green,true)
+                Guri(Modifier.size(82.dp,118.dp),first.item)
+                T(dex.filter { it.region in gains }.joinToString(" · ") {
+                    "${it.region}   ${it.item?.name ?: "방문 배지"}"
+                },15)
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Btn("도감 보기",Modifier.size(114.dp,40.dp),BtnKind.SELECTION) { acknowledge(); showDex=true }
+                    first.item?.let { item ->
+                        Btn("바로 입혀보기",Modifier.size(136.dp,40.dp)) {
+                            val slot = ITEMS.entries.first { item in it.value }.key
+                            state.equipped[slot] = item.name
+                            live.prefs.edit().putString(slot,item.name).apply()
+                            acknowledge()
+                        }
+                    }
+                }
+            }
+        }
+    }
+    var purchase by remember { mutableStateOf<Item?>(null) }
+    purchase?.let { offer ->
+        val cost = offer.status.filter { it.isDigit() }.toInt()
+        androidx.compose.ui.window.Dialog(onDismissRequest={purchase=null}) {
+            Column(Modifier.background(C.Card,RoundedCornerShape(16.dp)).padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                T("${offer.name} · 도토리 ${cost}개",20,bold=true)
+                Btn("구매하기",Modifier.size(210.dp,44.dp)) {
+                    if (live != null && balance >= cost) {
+                        balance -= cost
+                        owned = owned + offer.name
+                        live.prefs.edit().putStringSet("owned",owned).putInt("spent",live.km-balance).apply()
+                    }
+                    purchase=null
+                }
+                Btn("취소",Modifier.size(210.dp,44.dp),BtnKind.SELECTION) { purchase=null }
+            }
+        }
+    }
+
 
     if (showDex) {
-        SouvenirDex(state) { showDex = false }
+        SouvenirDex(state,dex) { showDex = false }
         return
     }
 
-    PreviewCard(state, category) { category = it }
+    PreviewCard(state, category,km) { category = it }
 
     // ── 꾸미기 패널 (프레임 613,84 → 441,19 · 폭 564) ──
     T("떠나구리 꾸미기", 24, bold = true, modifier = Modifier.at(441, 20))
@@ -162,7 +257,7 @@ fun BoxScope.CharacterBody(state: AppState) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Img(R.drawable.char_icon_acorn, Modifier.size(16.dp))
-            T("보유 도토리: 412개", 14, bold = true, maxLines = 1)
+            T("보유 도토리: ${balance}개", 14, bold = true, maxLines = 1)
         }
     }
 
@@ -177,24 +272,43 @@ fun BoxScope.CharacterBody(state: AppState) {
         }
     }
 
-    ITEMS.getValue(category).forEachIndexed { i, item ->
+    ITEMS.getValue(category).forEachIndexed { i, raw ->
+        val souvenir = dex.find { it.name == raw.name }
+        val item = when {
+            live == null -> raw
+            raw.name in owned -> raw.copy(kind=ItemKind.OWNED,status="보유 중")
+            souvenir != null -> raw.copy(kind=if (souvenir.unlocked) ItemKind.OWNED else ItemKind.LOCKED,status=souvenir.status)
+            raw.status.startsWith("누적") && km>=1000 -> raw.copy(kind=ItemKind.OWNED,status="누적 거리 보상")
+            raw.name=="별 헤드랜턴" && !live.night -> raw.copy(kind=ItemKind.LOCKED,status="야간 출발 시 획득")
+            raw.name=="노란 우비" -> raw.copy(kind=if (live.regions.isEmpty()) ItemKind.LOCKED else ItemKind.OWNED,status="첫 기념품 보상",isNew=false)
+            else -> raw
+        }
         ItemCard(
             x = 441 + (i % 3) * 186,
             y = 101 + (i / 3) * 169,
             item = item,
             equipped = state.equipped[category] == item.name,
-        ) { state.equipped[category] = item.name }
+        ) {
+            if (live != null && item.kind==ItemKind.BUY) {
+                if (!live.synced) android.widget.Toast.makeText(context,"서버 연결 후 구매할 수 있어요",0).show()
+                else if (balance < item.status.filter { it.isDigit() }.toInt()) android.widget.Toast.makeText(context,"도토리가 부족해요",0).show()
+                else purchase=item
+            } else {
+                state.equipped[category] = item.name
+                live?.prefs?.edit()?.putString(category,item.name)?.apply()
+            }
+        }
     }
 
     Box(Modifier.at(441, 435, 564, 44).clip(RoundedCornerShape(12.dp)).background(C.Card).tap { showDex = true }) {
         T("여행 기념품 도감", 14, bold = true, modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
-        T("3 / 8  ›", 14, C.Green, bold = true, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp))
+        T("${total} / 8  ›", 14, C.Green, bold = true, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp))
     }
 }
 
 /** 왼쪽 미리보기 카드 (프레임 193,86 → 21,21 · 400x452) */
 @Composable
-private fun BoxScope.PreviewCard(state: AppState, category: String, onCategory: (String) -> Unit) {
+private fun BoxScope.PreviewCard(state: AppState, category: String, km: Int, onCategory: (String) -> Unit) {
     Box(
         Modifier.at(21, 21, 400, 452).clip(RoundedCornerShape(20.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF213329), Color(0xFF141C1A)))),
@@ -240,14 +354,14 @@ private fun BoxScope.PreviewCard(state: AppState, category: String, onCategory: 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             T("떠나구리", 24, bold = true, maxLines = 1)
-            T("Lv.4 여행 너구리", 14, C.Green, bold = true, maxLines = 1)
+            T("Lv.${km/100+1} 여행 너구리", 14, C.Green, bold = true, maxLines = 1)
         }
         Row(Modifier.at(24, 369, 352, 17), horizontalArrangement = Arrangement.SpaceBetween) {
-            T("누적 412 km", 14, bold = true, maxLines = 1)
-            T("다음 레벨까지 88 km", 12, C.Muted, maxLines = 1)
+            T("누적 $km km", 14, bold = true, maxLines = 1)
+            T("다음 레벨까지 ${100-km%100} km", 12, C.Muted, maxLines = 1)
         }
         Box(Modifier.at(24, 393, 352, 8).clip(RoundedCornerShape(4.dp)).background(C.Line)) {
-            Box(Modifier.size(289.dp, 8.dp).clip(RoundedCornerShape(4.dp)).background(C.Green))
+            Box(Modifier.size((352f*(km%100)/100).dp, 8.dp).clip(RoundedCornerShape(4.dp)).background(C.Green))
         }
     }
 }
@@ -294,7 +408,7 @@ private fun BoxScope.ItemCard(x: Int, y: Int, item: Item, equipped: Boolean, onC
 // ───────────────────────── 05.2 · 여행 기념품 도감 ─────────────────────────
 
 @Composable
-private fun BoxScope.SouvenirDex(state: AppState, onBack: () -> Unit) {
+private fun BoxScope.SouvenirDex(state: AppState, dex: List<Souvenir>, onBack: () -> Unit) {
     Row(
         Modifier.at(23, 19).height(36.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -307,14 +421,14 @@ private fun BoxScope.SouvenirDex(state: AppState, onBack: () -> Unit) {
         T("여행 기념품 도감", 30, bold = true, maxLines = 1)
         Box(
             Modifier.clip(RoundedCornerShape(12.dp)).background(GreenTint).padding(horizontal = 10.dp, vertical = 4.dp),
-        ) { T("3 / 8 지역", 14, C.Green, bold = true, maxLines = 1) }
+        ) { T("${dex.count { it.unlocked }} / 8 지역", 14, C.Green, bold = true, maxLines = 1) }
     }
     T(
-        "처음 가 본 지역에서 기념품을 얻어요 · 제휴 지역은 상점 쿠폰도 함께 받아요", 13, C.Muted, maxLines = 1,
+        "처음 가 본 지역에서 기념품을 얻어요 · 지역 중심 15km 이내 방문 기준", 13, C.Muted, maxLines = 1,
         modifier = Modifier.at(23, 65),
     )
 
-    SOUVENIRS.forEachIndexed { i, s ->
+    dex.forEachIndexed { i, s ->
         SouvenirCard(23 + (i % 4) * 248, 93 + (i / 4) * 194, s) { state.tab = Tab.BOARD }
     }
 }

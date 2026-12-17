@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -51,17 +52,24 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         gearMonitor = GearMonitor(this).also { it.start() }
-        if (BuildConfig.TRAVEL_GURI_API_URL.isNotEmpty()) {
+        val connectedMode = BuildConfig.TRAVEL_GURI_API_URL.isNotEmpty()
+        val phoneDemo = BuildConfig.DEBUG && connectedMode &&
+            !packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)
+        if (connectedMode) {
             val connected = ConnectedTrips(this, lifecycleScope)
             trips = connected
-            location = PleosLocationMonitor(this, { connected.acceptLocation(it, speed?.recentSpeed()) },
-                { connected.locationStatus = it })
-            if (packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)) {
-                speed = VehicleSpeedMonitor(this) { connected.speedKph = it }
+            if (phoneDemo) {
+                connected.connectPhoneDemo()
+            } else {
+                location = PleosLocationMonitor(this, { connected.acceptLocation(it, speed?.recentSpeed()) },
+                    { connected.locationStatus = it })
+                if (packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)) {
+                    speed = VehicleSpeedMonitor(this) { connected.speedKph = it }
+                }
+                connected.connect(gearMonitor)
             }
-            connected.connect(gearMonitor)
         }
-        setContent { DesignCanvas { App(gearMonitor, trips, ::requestRidePermissions) } }
+        setContent { DesignCanvas { App(gearMonitor, trips, phoneDemo, ::requestRidePermissions) } }
     }
 
     override fun onStart() {
@@ -84,6 +92,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startLocation() {
+        if (location == null) return
         val connected = trips ?: return
         if (hasPermission(VEHICLE_SPEED)) speed?.start()
         if (hasPermission(PLEOS_LOCATION)) {
@@ -112,7 +121,7 @@ class MainActivity : ComponentActivity() {
  */
 @Composable
 private fun DesignCanvas(content: @Composable BoxScope.() -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(C.Cluster), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(C.Cluster).systemBarsPadding(), contentAlignment = Alignment.Center) {
         val scale = minOf(constraints.maxWidth / 1200f, constraints.maxHeight / 560f)
         CompositionLocalProvider(LocalDensity provides Density(scale, 1f)) {
             Box(Modifier.size(1200.dp, 560.dp).clip(RoundedCornerShape(20.dp)).background(C.Base), content = content)
@@ -121,18 +130,20 @@ private fun DesignCanvas(content: @Composable BoxScope.() -> Unit) {
 }
 
 @Composable
-private fun BoxScope.App(gearMonitor: GearMonitor, connected: ConnectedTrips?, requestPermissions: () -> Unit) {
+private fun BoxScope.App(gearMonitor: GearMonitor, connected: ConnectedTrips?, phoneDemo: Boolean, requestPermissions: () -> Unit) {
     val state = remember { AppState() }
 
     // SDK를 쓸 수 없는 환경(일반 에뮬레이터 등)에서만 데모 토글로 전환
     var demoDriving by remember { mutableStateOf(false) }
     val sdkUnavailable = connected == null && !gearMonitor.connected && gearMonitor.error != null
     val driving = when {
+        phoneDemo -> false
         gearMonitor.connected -> gearMonitor.isDriving // 기어 미확인/오류면 주행으로 간주
         sdkUnavailable -> demoDriving
         else -> true // SDK 연결 대기 중: 안전하게 주행 화면
     }
     val gear = when {
+        phoneDemo -> "P"
         sdkUnavailable -> if (demoDriving) "D" else "P"
         else -> when (gearMonitor.gear) {
             VehicleGear.GEAR_PARK -> "P"
@@ -155,7 +166,7 @@ private fun BoxScope.App(gearMonitor: GearMonitor, connected: ConnectedTrips?, r
     if (connected != null) {
         LaunchedEffect(gearMonitor.gear) { connected.gearChanged(gearMonitor.gear) }
         Cluster(connected.speedKph?.roundToInt(), gear, driving)
-        if (driving) ConnectedDriving(connected) else ConnectedTripScreen(connected, requestPermissions)
+        if (driving) ConnectedDriving(connected) else ConnectedTripScreen(connected, requestPermissions, phoneDemo)
         return
     }
 

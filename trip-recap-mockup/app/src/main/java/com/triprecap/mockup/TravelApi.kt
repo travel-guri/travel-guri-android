@@ -47,9 +47,9 @@ internal class TravelApi(private val origin: String, private val installation: I
     fun excludeVisit(tripId: String, visitId: String) =
         request("DELETE", "/trips/$tripId/visits/$visitId")
 
-    fun share(id: String, revision: Long) =
-        request("POST", "/trips/$id/post?revision=$revision") as JSONObject
-    fun posts(limit: Int, offset: Int) = request("GET", "/posts?limit=$limit&offset=$offset") as JSONArray
+    fun share(id: String, revision: Long, selection: JSONObject?) =
+        request("POST", "/trips/$id/${if (selection == null) "post" else "publish"}?revision=$revision", selection) as JSONObject
+    fun posts(limit: Int, offset: Int, saved: Boolean) = request("GET", "/posts?limit=$limit&offset=$offset&saved=$saved") as JSONArray
     fun post(id: String) = request("GET", "/posts/$id") as JSONObject
     fun unpublish(id: String) = request("DELETE", "/posts/$id")
 
@@ -60,8 +60,8 @@ internal class TravelApi(private val origin: String, private val installation: I
     fun matchPhoto(id: String, photo: String, visit: String?) =
         request("PUT", "/trips/$id/photos/$photo/match", JSONObject().put("visitId", visit ?: JSONObject.NULL))
 
-    fun photo(id: String, photo: String): Bitmap {
-        val connection = open("GET", "/trips/$id/photos/$photo/content")
+    fun photo(id: String, photo: String, shared: Boolean = false): Bitmap {
+        val connection = open("GET", if (shared) "/posts/$id/images/$photo" else "/trips/$id/photos/$photo/content")
         try {
             val status = connection.responseCode
             if (status != 200) throw TravelApiError(status)
@@ -82,7 +82,7 @@ internal class TravelApi(private val origin: String, private val installation: I
         val connection = URL("$origin/api/v1$path").openConnection() as HttpURLConnection
         connection.requestMethod = method
         connection.connectTimeout = 5_000
-        connection.readTimeout = 8_000
+        connection.readTimeout = if (path.contains("/publish?")) 60_000 else 8_000
         connection.instanceFollowRedirects = false
         connection.setRequestProperty("Authorization", "Bearer ${installation.token}")
         connection.useCaches = false

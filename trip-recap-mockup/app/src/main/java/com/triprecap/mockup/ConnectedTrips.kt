@@ -88,9 +88,29 @@ internal class ConnectedTrips(context: Context, private val scope: CoroutineScop
         }
     }
 
-    private suspend fun syncOrWait(store: RecordingQueue, client: TravelApi, vin: String) {
+    fun connectPhoneDemo() = scope.launch {
+        check(BuildConfig.DEBUG)
+        try {
+            val (store, client) = withContext(Dispatchers.IO) {
+                val namespace = "phone-demo-" + MessageDigest.getInstance("SHA-256")
+                    .digest(origin.toByteArray()).joinToString("") { "%02x".format(it) }
+                RecordingQueue(app, namespace) to TravelApi(origin, Installation(app, namespace))
+            }
+            scope.coroutineContext[Job]?.invokeOnCompletion { store.close() }
+            queue = store
+            api = client
+            syncOrWait(store, client, "DEMO-PHONE-${client.installationId}", phoneDemo = true)
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (_: Exception) {
+            syncStatus = "휴대폰 시연 모드를 초기화하지 못했습니다."
+        }
+    }
+
+    private suspend fun syncOrWait(store: RecordingQueue, client: TravelApi, vin: String, phoneDemo: Boolean = false) {
         var enrolled = false
         var firstRefresh = true
+        var ended: String? = null
         while (scope.isActive) {
             var changed = false
             try {
@@ -103,13 +123,23 @@ internal class ConnectedTrips(context: Context, private val scope: CoroutineScop
                         val next = store.next() ?: break
                         client.request(next.method, next.path, next.body)
                         store.acknowledge(next)
+                        if (next.path.endsWith("/finish")) ended = next.path.split("/")[2]
                         if (next.path.endsWith("/finish") || next.path.count { it == '/' } == 2) changed = true
                     }
                 }
                 syncStatus = if (recording) "여행 기록 중" else "여행 기록 동기화됨"
-                if (changed || firstRefresh) {
+                if (changed || firstRefresh || ended != null) {
                     refreshNow(client)
+                    ended?.let {
+                        loadTrip(client,it)
+                        if (tripMap?.getJSONObject("trip")?.optString("status")=="COMPLETED") {
+                            finishedId = it
+                            ended = null
+                        }
+                    }
                     firstRefresh = false
+                    ready = true
+                    if (phoneDemo) importDemo()
                 }
             } catch (exception: CancellationException) {
                 throw exception
@@ -126,7 +156,11 @@ internal class ConnectedTrips(context: Context, private val scope: CoroutineScop
         }
     }
 
+    var startedAt by mutableStateOf(0L)
+    var askEnd by mutableStateOf(false)
+    var finishedId by mutableStateOf<String?>(null)
     fun gearChanged(gear: VehicleGear?) {
+        if (recording && isParked(latestGear) == false && isParked(gear) == true) askEnd = true
         latestGear = gear
         val parked = isParked(gear) ?: return
         val store = queue ?: return
@@ -173,6 +207,7 @@ internal class ConnectedTrips(context: Context, private val scope: CoroutineScop
                 }
             },
             completed = {
+                startedAt = at
                 recording = true
                 meters = 0.0
                 distanceKm = 0
@@ -210,14 +245,32 @@ internal class ConnectedTrips(context: Context, private val scope: CoroutineScop
 
     suspend fun issueQr(id: String) = withContext(Dispatchers.IO) { checkNotNull(api).uploadLink(id) }
 
-    suspend fun share(id: String, revision: Long) = withContext(Dispatchers.IO) {
-        checkNotNull(api).share(id, revision)
+    suspend fun share(id: String, revision: Long, selection: JSONObject?) = withContext(Dispatchers.IO) {
+        checkNotNull(api).share(id, revision, selection)
     }
 
-    suspend fun posts(limit: Int, offset: Int) = withContext(Dispatchers.IO) {
-        checkNotNull(api).posts(limit, offset).objects()
+    suspend fun posts(limit: Int, offset: Int, saved: Boolean) = withContext(Dispatchers.IO) {
+        checkNotNull(api).posts(limit, offset, saved).objects()
     }
 
+    suspend fun progress() = withContext(Dispatchers.IO) {
+        checkNotNull(api).request("GET","/progress") as JSONObject
+    }
+    suspend fun course(id: String, includeTrack: Boolean) = withContext(Dispatchers.IO) {
+        checkNotNull(api).request("GET", "/posts/$id/course?includeTrack=$includeTrack") as JSONObject
+    }
+    suspend fun publicPhoto(id: String, image: String) = withContext(Dispatchers.IO) {
+        checkNotNull(api).photo(id, image, true)
+    }
+    suspend fun react(id: String, save: Boolean, active: Boolean) = withContext(Dispatchers.IO) {
+        checkNotNull(api).request("PUT", "/posts/$id/reaction?save=$save&active=$active") as JSONObject
+    }
+    suspend fun preview(id: String) = withContext(Dispatchers.IO) {
+        val client = checkNotNull(api)
+        val map = client.map(id)
+        try { map.put("photos", client.photos(id)) } catch (_: java.io.IOException) { }
+        map
+    }
     suspend fun post(id: String) = withContext(Dispatchers.IO) { checkNotNull(api).post(id) }
     suspend fun unpublish(id: String) = withContext(Dispatchers.IO) { checkNotNull(api).unpublish(id) }
 
@@ -237,7 +290,7 @@ internal class ConnectedTrips(context: Context, private val scope: CoroutineScop
     suspend fun refreshPhotos(id: String) {
         val photos = withContext(Dispatchers.IO) { checkNotNull(api).photos(id) }
         val current = tripMap ?: return
-        if (current.getJSONObject("trip").getString("id") == id) {
+        if (current.getJSONObject("trip").getString("id") == id && current.optJSONArray("photos")?.toString() != photos.toString()) {
             tripMap = JSONObject(current.toString()).put("photos", photos).apply { remove("photoError") }
         }
     }
@@ -260,7 +313,7 @@ internal class ConnectedTrips(context: Context, private val scope: CoroutineScop
     }
 
     fun refresh() = network { refreshNow(it) }
-    fun openTrip(id: String) = network { loadTrip(it, id) }
+    fun openTrip(id: String, loaded: () -> Unit = {}) = network { loadTrip(it, id); loaded() }
 
     fun saveVisit(tripId: String, id: String, visit: JSONObject, done: () -> Unit) = network {
         withContext(Dispatchers.IO) { it.saveVisit(tripId, id, visit) }
