@@ -17,6 +17,9 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven("https://devrepo.kakao.com/nexus/repository/kakaomap-releases/") {
+            content { includeGroup("com.kakao.maps.open") }
+        }
         maven("https://nexus-playground.pleos.ai/repository/maven-releases/")
     }
 }

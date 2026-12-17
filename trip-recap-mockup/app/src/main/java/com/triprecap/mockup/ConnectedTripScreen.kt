@@ -88,7 +88,7 @@ internal fun BoxScope.ConnectedTripScreen(trips: ConnectedTrips, requestPermissi
             val distance = trip.getLong("totalDistanceM")
             val duration = trip.getLong("drivingDurationSec")
             T("${distance / 1000.0}km · ${duration / 60}분", 14, C.Muted, modifier = Modifier.at(320, 130))
-            RoutePlot(map, Modifier.at(320, 158, 398, 360))
+            TripMapPanel(map, Modifier.at(320, 158, 398, 360))
             if (completed) Btn("방문 추가", Modifier.at(868, 111, 136, 32), BtnKind.SELECTION) {
                 editor = VisitDraft(
                     tripId, UUID.randomUUID().toString(), "새 방문지", trip.getString("startedAt"),
@@ -127,13 +127,14 @@ internal fun BoxScope.ConnectedTripScreen(trips: ConnectedTrips, requestPermissi
 }
 
 @Composable
-private fun RoutePlot(map: JSONObject, modifier: Modifier) {
+internal fun RoutePlot(map: JSONObject, modifier: Modifier) {
     val lines = remember(map) {
         map.getJSONArray("track").objects().map { track ->
             track.getJSONArray("points").objects().map(::coordinates)
         }
     }
-    val pins = remember(map) { map.getJSONArray("visits").objects().map(::coordinates) }
+    val pins = remember(map) { map.getJSONArray("visits").objects()
+        .filter { it.optString("status") != "EXCLUDED" }.map(::coordinates) }
     val all = remember(lines, pins) { lines.flatten() + pins }
     Box(modifier.background(C.Land, RoundedCornerShape(12.dp))) {
         if (all.isEmpty()) T("표시할 경로가 없습니다", 14, C.Muted, modifier = Modifier.padding(16.dp))

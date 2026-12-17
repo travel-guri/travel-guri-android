@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -7,6 +9,16 @@ plugins {
 val apiUrl = providers.gradleProperty("travelGuriApiUrl").orElse("").get().trimEnd('/')
 require(apiUrl.isEmpty() || apiUrl.matches(Regex("""https://[A-Za-z0-9.:-]+|http://(10\.0\.2\.2|127\.0\.0\.1|localhost):[0-9]+"""))) {
     "Set travelGuriApiUrl to an HTTPS origin or a local development origin."
+}
+
+val localProperties = rootProject.file("local.properties")
+val kakaoNativeAppKey = if (localProperties.isFile) {
+    localProperties.inputStream().use { input ->
+        Properties().apply { load(input) }.getProperty("KAKAO_NATIVE_APP_KEY", "").trim()
+    }
+} else ""
+require(kakaoNativeAppKey.matches(Regex("[A-Za-z0-9]*"))) {
+    "KAKAO_NATIVE_APP_KEY must contain only letters and digits."
 }
 
 android {
@@ -22,6 +34,7 @@ android {
         versionCode = 1
         versionName = "0.1.0-mockup"
         buildConfigField("String", "TRAVEL_GURI_API_URL", "\"$apiUrl\"")
+        buildConfigField("String", "KAKAO_NATIVE_APP_KEY", "\"$kakaoNativeAppKey\"")
     }
 
     buildTypes {
@@ -44,12 +57,14 @@ android {
 }
 
 dependencies {
+    implementation("com.kakao.maps.open:android:2.15.2")
     implementation(libs.vehicle.sdk)
     implementation(libs.fused.location.sdk)
     implementation(libs.kotlin.reflect)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
