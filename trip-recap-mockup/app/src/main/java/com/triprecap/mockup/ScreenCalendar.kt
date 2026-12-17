@@ -38,6 +38,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.CancellationException
+import java.time.Instant
+import java.time.ZoneId
+import org.json.JSONObject
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -332,6 +339,88 @@ fun BoxScope.CalendarDialogs(state: AppState) {
         }
         Btn("지도 보기", Modifier.at(238, 215, 204, 48), kind = BtnKind.GREEN, textSize = 16) {
             state.openTrip(trip.id, Tab.MAP)
+        }
+    }
+}
+
+internal val calendarZone = ZoneId.of("Asia/Seoul")
+
+private fun indexDays(month: YearMonth, trips: List<JSONObject>): Map<Int, List<JSONObject>> {
+    val now = Instant.now()
+    val days = mutableMapOf<Int, MutableList<JSONObject>>()
+    for (trip in trips) {
+        val start = Instant.parse(trip.getString("startedAt"))
+        val end = if (trip.isNull("endedAt")) now else Instant.parse(trip.getString("endedAt"))
+        var date = maxOf(month.atDay(1), start.atZone(calendarZone).toLocalDate())
+        while (date <= month.atEndOfMonth() && date.atStartOfDay(calendarZone).toInstant() < end) {
+            days.getOrPut(date.dayOfMonth) { mutableListOf() }.add(trip)
+            date = date.plusDays(1)
+        }
+    }
+    return days
+}
+
+@Composable
+internal fun BoxScope.ConnectedCalendar(trips: ConnectedTrips, close: () -> Unit) {
+    var date by remember { mutableStateOf(LocalDate.now(calendarZone)) }
+    val month = YearMonth.from(date)
+    var retry by remember { mutableStateOf(0) }
+    var days by remember(month, retry) { mutableStateOf<Map<Int, List<JSONObject>>?>(null) }
+    var failed by remember(month, retry) { mutableStateOf(false) }
+    LaunchedEffect(month, retry) {
+        try {
+            days = indexDays(month, trips.monthTrips(month))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+
+    Box(Modifier.at(172, 0, 1028, 560).background(C.Base)) {
+        NavButton("‹", 22, true) { date = date.minusMonths(1) }
+        T("${month.year}년 ${month.monthValue}월", 24, bold = true, modifier = Modifier.at(70, 19))
+        NavButton("›", 220, true) { date = date.plusMonths(1) }
+        Btn("여행 기록", Modifier.at(864, 18, 140, 40), BtnKind.SELECTION) { close() }
+        "일월화수목금토".forEachIndexed { i, label ->
+            Box(Modifier.at(22 + i * 85, 71, 79, 27), contentAlignment = Alignment.Center) {
+                T(label.toString(), 14, C.Muted, bold = true)
+            }
+        }
+        val lead = month.atDay(1).dayOfWeek.value % 7
+        for (day in 1..month.lengthOfMonth()) {
+            val cell = lead + day - 1
+            val selected = date.dayOfMonth == day
+            val shape = RoundedCornerShape(8.dp)
+            val outline = if (selected) Modifier.border(3.dp, C.Green, shape) else Modifier
+            Box(Modifier.at(22 + cell % 7 * 85, 105 + cell / 7 * 67, 79, 60)
+                .clip(shape).background(C.Card).then(outline).tap { date = month.atDay(day) }) {
+                T("$day", 15, bold = true, modifier = Modifier.at(9, 6))
+                days?.get(day)?.let {
+                    T("여행 ${it.size}건", 12, C.Green, bold = true, modifier = Modifier.at(9, 32))
+                }
+            }
+        }
+        T("${date.monthValue}월 ${date.dayOfMonth}일", 22, bold = true, modifier = Modifier.at(650, 24))
+        val selectedTrips = days?.get(date.dayOfMonth).orEmpty()
+        LazyColumn(Modifier.at(650, 92, 350, 428), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            when {
+                failed -> item {
+                    T("여행을 불러오지 못했습니다", 16, C.Muted)
+                    Btn("다시 시도", Modifier.size(150.dp, 44.dp)) { retry++ }
+                }
+                days == null -> item { T("여행을 불러오는 중", 16, C.Muted) }
+                selectedTrips.isEmpty() -> item { T("이날은 기록된 여행이 없습니다", 16, C.Muted) }
+                else -> items(selectedTrips, key = { it.getString("id") }) { trip ->
+                    val start = Instant.parse(trip.getString("startedAt")).atZone(calendarZone)
+                    val time = start.format(java.time.format.DateTimeFormatter.ofPattern("MM.dd HH:mm"))
+                    T("$time 시작 · ${tripStatus(trip.getString("status"))}", 14, C.Muted)
+                    Btn(trip.getString("title"), Modifier.size(340.dp, 50.dp), BtnKind.SELECTION) {
+                        trips.openTrip(trip.getString("id"))
+                        close()
+                    }
+                }
+            }
         }
     }
 }

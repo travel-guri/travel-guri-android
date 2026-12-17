@@ -9,6 +9,7 @@ import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.time.YearMonth
 import java.net.URL
 import java.security.KeyStore
 import java.security.SecureRandom
@@ -24,6 +25,14 @@ internal class TravelApi(private val origin: String, private val installation: I
         JSONObject().put("installationId", installation.id).put("pleosVehicleId", vin))
 
     fun listTrips() = request("GET", "/trips") as JSONArray
+    fun monthPage(month: YearMonth, limit: Int, offset: Int): JSONArray {
+        fun boundary(value: YearMonth) = android.net.Uri.encode(
+            value.atDay(1).atStartOfDay(calendarZone).toOffsetDateTime().toString()
+        )
+        val range = "from=${boundary(month)}&to=${boundary(month.plusMonths(1))}"
+        return request("GET", "/trips?$range&limit=$limit&offset=$offset") as JSONArray
+    }
+
     fun trip(id: String) = request("GET", "/trips/$id") as JSONObject
     fun map(id: String) = request("GET", "/trips/$id/map") as JSONObject
     fun visits(id: String) = request("GET", "/trips/$id/visits") as JSONArray

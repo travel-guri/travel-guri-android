@@ -20,6 +20,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.security.MessageDigest
+import java.time.YearMonth
+import kotlinx.coroutines.ensureActive
 
 internal class ConnectedTrips(context: Context, private val scope: CoroutineScope) {
 
@@ -185,6 +187,25 @@ internal class ConnectedTrips(context: Context, private val scope: CoroutineScop
             recording = false
             lastDistancePoint = null
         })
+    }
+
+    suspend fun monthTrips(month: YearMonth): List<JSONObject> {
+        val client = checkNotNull(api)
+        return withContext(Dispatchers.IO) {
+            val limit = 100
+            val results = linkedMapOf<String, JSONObject>()
+            var offset = 0
+            while (true) {
+                ensureActive()
+                val page = client.monthPage(month, limit, offset).objects()
+                val previous = results.size
+                page.forEach { results[it.getString("id")] = it }
+                if (page.size < limit) break
+                check(results.size > previous)
+                offset += page.size
+            }
+            results.values.toList()
+        }
     }
 
     fun refresh() = network { refreshNow(it) }

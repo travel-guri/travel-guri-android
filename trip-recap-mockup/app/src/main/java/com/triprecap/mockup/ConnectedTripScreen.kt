@@ -46,6 +46,11 @@ internal fun BoxScope.ConnectedDriving(trips: ConnectedTrips) {
 
 @Composable
 internal fun BoxScope.ConnectedTripScreen(trips: ConnectedTrips, requestPermissions: () -> Unit) {
+    var calendar by remember { mutableStateOf(false) }
+    if (calendar) {
+        ConnectedCalendar(trips) { calendar = false }
+        return
+    }
     val map = trips.tripMap
     val trip = map?.getJSONObject("trip")
     var confirmEnd by remember { mutableStateOf(false) }
@@ -60,6 +65,7 @@ internal fun BoxScope.ConnectedTripScreen(trips: ConnectedTrips, requestPermissi
         } else if (!trips.locationReady) {
             Btn("위치 연결", Modifier.at(874, 14, 130, 36), BtnKind.SELECTION, onClick = requestPermissions)
         }
+        if (trips.ready) Btn("캘린더", Modifier.at(626, 14, 108, 36), BtnKind.SELECTION) { calendar = true }
         Btn("새로고침", Modifier.at(750, 14, 108, 36), BtnKind.SELECTION) { trips.refresh() }
         T(trips.error ?: trips.locationStatus ?: trips.syncStatus, 14, C.Muted, modifier = Modifier.at(24, 56))
         LazyColumn(
@@ -71,7 +77,7 @@ internal fun BoxScope.ConnectedTripScreen(trips: ConnectedTrips, requestPermissi
                 Btn(item.getString("title"), Modifier.fillMaxWidth(), BtnKind.SELECTION) {
                     trips.openTrip(item.getString("id"))
                 }
-                T("${item.getString("startedAt").take(10)} · ${tripStatus(item.getString("status"))}", 12, C.Muted)
+                T("${OffsetDateTime.parse(item.getString("startedAt")).atZoneSameInstant(calendarZone).toLocalDate()} · ${tripStatus(item.getString("status"))}", 12, C.Muted)
             }
         }
 
@@ -157,7 +163,7 @@ private fun RoutePlot(map: JSONObject, modifier: Modifier) {
 
 private fun coordinates(point: JSONObject) = point.getDouble("latitude") to point.getDouble("longitude")
 
-private fun tripStatus(status: String) = when (status) {
+internal fun tripStatus(status: String) = when (status) {
     "RECORDING" -> "기록 중"
     "PAUSED" -> "일시중지"
     "FINALIZING" -> "동기화 중"
