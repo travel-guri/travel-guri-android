@@ -73,6 +73,10 @@ internal fun BoxScope.ConnectedTripScreen(trips: ConnectedTrips, requestPermissi
         } else if (!trips.locationReady) {
             Btn("위치 연결", Modifier.at(874, 14, 130, 36), BtnKind.SELECTION, onClick = requestPermissions)
         }
+        if (BuildConfig.DEBUG && trips.ready && !trips.recording) {
+            Btn(if (trips.importingDemo) "불러오는 중…" else "시연 여행 불러오기",
+                Modifier.at(300, 14, 186, 36), BtnKind.SELECTION) { trips.importDemo() }
+        }
         if (trips.ready) Btn("게시판", Modifier.at(502, 14, 108, 36), BtnKind.SELECTION) { board = true }
         if (trips.ready) Btn("캘린더", Modifier.at(626, 14, 108, 36), BtnKind.SELECTION) { calendar = true }
         Btn("새로고침", Modifier.at(750, 14, 108, 36), BtnKind.SELECTION) { trips.refresh() }

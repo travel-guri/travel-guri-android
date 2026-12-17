@@ -23,6 +23,8 @@ import javax.crypto.spec.GCMParameterSpec
 
 internal class TravelApi(private val origin: String, private val installation: Installation) {
 
+    internal val installationId get() = installation.id
+
     fun enroll(vin: String) = request("POST", "/devices/pleos",
         JSONObject().put("installationId", installation.id).put("pleosVehicleId", vin))
 

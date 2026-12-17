@@ -111,7 +111,7 @@ internal fun BoxScope.PhotoPanel(trips: ConnectedTrips, map: JSONObject, trip: J
         } else {
             T(if (expired) "QR이 만료되었습니다" else "휴대폰으로 사진 추가", 18, bold = true,
                 modifier = Modifier.at(24, 116))
-            T("QR을 발급하고 휴대폰으로\n스캔해 사진을 올리세요.\n\n업로드가 끝나면 새로고침을\n눌러 사진을 확인하세요.",
+            T("어디서든 원본을 올리세요.\n사진 속 촬영 위치와 시각으로\n방문지를 찾습니다.\n\n업로드 후 새로고침하세요.",
                 15, C.Muted, modifier = Modifier.at(24, 164))
         }
         Btn(if (link == null) "사진 추가 · QR 발급" else "QR 재발급", Modifier.at(24, 380, 234, 48)) {
@@ -127,17 +127,24 @@ internal fun BoxScope.PhotoPanel(trips: ConnectedTrips, map: JSONObject, trip: J
                 ?: T(if (imageError) "사진을 열 수 없습니다. 새로고침하세요." else "불러오는 중…",
                     15, C.Muted, modifier = Modifier.at(294, 170))
             val visit = visits.find { it.optString("id") == photo.optString("visitId") }
+            val gps = !photo.isNull("latitude") && !photo.isNull("longitude")
+            val evidence = when {
+                gps && !photo.isNull("capturedAt") -> "위치·시각"
+                gps -> "촬영 위치"
+                !photo.isNull("capturedAt") -> "촬영 시각"
+                else -> "촬영 정보 없음"
+            }
             val label = when {
-                visit != null -> (if (photo.optString("matchMethod") == "AUTO") "자동" else "수동") +
+                visit != null -> (if (photo.optString("matchMethod") == "AUTO") "자동($evidence)" else "수동") +
                     " · " + visit.getString("displayName")
                 photo.optJSONObject("routeMatch") != null -> "경로에 표시됨"
-                else -> "미분류"
+                else -> "미분류 · $evidence"
             }
             T(label, 16, C.Green, modifier = Modifier.at(284, 346, 380, 25), maxLines = 1)
             val captured = if (photo.isNull("capturedAt")) "촬영 시각 미확정" else
                 Instant.parse(photo.getString("capturedAt")).atZone(calendarZone)
                     .format(DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm · 한국 시간"))
-            T(captured, 13, C.Muted, modifier = Modifier.at(284, 376))
+            T(captured + if (gps) " · GPS 있음" else " · GPS 없음", 13, C.Muted, modifier = Modifier.at(284, 376))
             val index = photos.indexOf(photo)
             Btn("이전", Modifier.at(284, 408, 112, 42), BtnKind.SELECTION) {
                 selection = photos[(index + photos.size - 1) % photos.size].getString("photoId")

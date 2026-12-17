@@ -1,0 +1,484 @@
+{
+  "trip": {
+    "title": "[시연] 강릉 바다 여행",
+    "startedAt": "2026-12-17T14:00:00+09:00",
+    "timeZone": "Asia/Seoul"
+  },
+  "session": {
+    "sessionNo": 1,
+    "startedAt": "2026-12-17T14:00:00+09:00",
+    "endedAt": "2026-12-17T14:27:00+09:00",
+    "expectedLastSequenceNo": 55
+  },
+  "batch": {
+    "points": [
+      {
+        "sequenceNo": 1,
+        "recordedAt": "2026-12-17T14:00:00+09:00",
+        "latitude": 37.7641,
+        "longitude": 128.9441,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 2,
+        "recordedAt": "2026-12-17T14:00:30+09:00",
+        "latitude": 37.765,
+        "longitude": 128.9462,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 3,
+        "recordedAt": "2026-12-17T14:01:00+09:00",
+        "latitude": 37.7667,
+        "longitude": 128.9492,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 4,
+        "recordedAt": "2026-12-17T14:01:30+09:00",
+        "latitude": 37.7683,
+        "longitude": 128.951,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 5,
+        "recordedAt": "2026-12-17T14:02:00+09:00",
+        "latitude": 37.7701,
+        "longitude": 128.9501,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 6,
+        "recordedAt": "2026-12-17T14:02:30+09:00",
+        "latitude": 37.7713,
+        "longitude": 128.9479,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 7,
+        "recordedAt": "2026-12-17T14:03:00+09:00",
+        "latitude": 37.7713,
+        "longitude": 128.9479,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 8,
+        "recordedAt": "2026-12-17T14:03:30+09:00",
+        "latitude": 37.7713,
+        "longitude": 128.9479,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 9,
+        "recordedAt": "2026-12-17T14:04:00+09:00",
+        "latitude": 37.7713,
+        "longitude": 128.9479,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 10,
+        "recordedAt": "2026-12-17T14:04:30+09:00",
+        "latitude": 37.7713,
+        "longitude": 128.9479,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 11,
+        "recordedAt": "2026-12-17T14:05:00+09:00",
+        "latitude": 37.7713,
+        "longitude": 128.9479,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 12,
+        "recordedAt": "2026-12-17T14:05:30+09:00",
+        "latitude": 37.7713,
+        "longitude": 128.9479,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 13,
+        "recordedAt": "2026-12-17T14:06:00+09:00",
+        "latitude": 37.7713,
+        "longitude": 128.9479,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 14,
+        "recordedAt": "2026-12-17T14:06:30+09:00",
+        "latitude": 37.7713,
+        "longitude": 128.9479,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 15,
+        "recordedAt": "2026-12-17T14:07:00+09:00",
+        "latitude": 37.7713,
+        "longitude": 128.9479,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 16,
+        "recordedAt": "2026-12-17T14:07:30+09:00",
+        "latitude": 37.7727,
+        "longitude": 128.9458,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 17,
+        "recordedAt": "2026-12-17T14:08:00+09:00",
+        "latitude": 37.7746,
+        "longitude": 128.9439,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 18,
+        "recordedAt": "2026-12-17T14:08:30+09:00",
+        "latitude": 37.7764,
+        "longitude": 128.9416,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 19,
+        "recordedAt": "2026-12-17T14:09:00+09:00",
+        "latitude": 37.7791,
+        "longitude": 128.9388,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 20,
+        "recordedAt": "2026-12-17T14:09:30+09:00",
+        "latitude": 37.7812,
+        "longitude": 128.9367,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 21,
+        "recordedAt": "2026-12-17T14:10:00+09:00",
+        "latitude": 37.7834,
+        "longitude": 128.9335,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 22,
+        "recordedAt": "2026-12-17T14:10:30+09:00",
+        "latitude": 37.7853,
+        "longitude": 128.9307,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 23,
+        "recordedAt": "2026-12-17T14:11:00+09:00",
+        "latitude": 37.7878,
+        "longitude": 128.9277,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 24,
+        "recordedAt": "2026-12-17T14:11:30+09:00",
+        "latitude": 37.7891,
+        "longitude": 128.9254,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 25,
+        "recordedAt": "2026-12-17T14:12:00+09:00",
+        "latitude": 37.7916,
+        "longitude": 128.9234,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 26,
+        "recordedAt": "2026-12-17T14:12:30+09:00",
+        "latitude": 37.7935,
+        "longitude": 128.9219,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 27,
+        "recordedAt": "2026-12-17T14:13:00+09:00",
+        "latitude": 37.7954,
+        "longitude": 128.9187,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 28,
+        "recordedAt": "2026-12-17T14:13:30+09:00",
+        "latitude": 37.7954,
+        "longitude": 128.9187,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 29,
+        "recordedAt": "2026-12-17T14:14:00+09:00",
+        "latitude": 37.7954,
+        "longitude": 128.9187,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 30,
+        "recordedAt": "2026-12-17T14:14:30+09:00",
+        "latitude": 37.7954,
+        "longitude": 128.9187,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 31,
+        "recordedAt": "2026-12-17T14:15:00+09:00",
+        "latitude": 37.7954,
+        "longitude": 128.9187,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 32,
+        "recordedAt": "2026-12-17T14:15:30+09:00",
+        "latitude": 37.7954,
+        "longitude": 128.9187,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 33,
+        "recordedAt": "2026-12-17T14:16:00+09:00",
+        "latitude": 37.7954,
+        "longitude": 128.9187,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 34,
+        "recordedAt": "2026-12-17T14:16:30+09:00",
+        "latitude": 37.7954,
+        "longitude": 128.9187,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 35,
+        "recordedAt": "2026-12-17T14:17:00+09:00",
+        "latitude": 37.7954,
+        "longitude": 128.9187,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 36,
+        "recordedAt": "2026-12-17T14:17:30+09:00",
+        "latitude": 37.7954,
+        "longitude": 128.9187,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 37,
+        "recordedAt": "2026-12-17T14:18:00+09:00",
+        "latitude": 37.7948,
+        "longitude": 128.9167,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 38,
+        "recordedAt": "2026-12-17T14:18:30+09:00",
+        "latitude": 37.7958,
+        "longitude": 128.9143,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 39,
+        "recordedAt": "2026-12-17T14:19:00+09:00",
+        "latitude": 37.7971,
+        "longitude": 128.913,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 40,
+        "recordedAt": "2026-12-17T14:19:30+09:00",
+        "latitude": 37.7991,
+        "longitude": 128.9116,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 41,
+        "recordedAt": "2026-12-17T14:20:00+09:00",
+        "latitude": 37.8007,
+        "longitude": 128.9107,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 42,
+        "recordedAt": "2026-12-17T14:20:30+09:00",
+        "latitude": 37.8022,
+        "longitude": 128.9094,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 43,
+        "recordedAt": "2026-12-17T14:21:00+09:00",
+        "latitude": 37.804,
+        "longitude": 128.908,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 44,
+        "recordedAt": "2026-12-17T14:21:30+09:00",
+        "latitude": 37.804,
+        "longitude": 128.908,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 45,
+        "recordedAt": "2026-12-17T14:22:00+09:00",
+        "latitude": 37.804,
+        "longitude": 128.908,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 46,
+        "recordedAt": "2026-12-17T14:22:30+09:00",
+        "latitude": 37.804,
+        "longitude": 128.908,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 47,
+        "recordedAt": "2026-12-17T14:23:00+09:00",
+        "latitude": 37.804,
+        "longitude": 128.908,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 48,
+        "recordedAt": "2026-12-17T14:23:30+09:00",
+        "latitude": 37.804,
+        "longitude": 128.908,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 49,
+        "recordedAt": "2026-12-17T14:24:00+09:00",
+        "latitude": 37.804,
+        "longitude": 128.908,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 50,
+        "recordedAt": "2026-12-17T14:24:30+09:00",
+        "latitude": 37.804,
+        "longitude": 128.908,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 51,
+        "recordedAt": "2026-12-17T14:25:00+09:00",
+        "latitude": 37.804,
+        "longitude": 128.908,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 52,
+        "recordedAt": "2026-12-17T14:25:30+09:00",
+        "latitude": 37.804,
+        "longitude": 128.908,
+        "accuracyM": 6,
+        "speedKph": 0
+      },
+      {
+        "sequenceNo": 53,
+        "recordedAt": "2026-12-17T14:26:00+09:00",
+        "latitude": 37.8056,
+        "longitude": 128.9064,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 54,
+        "recordedAt": "2026-12-17T14:26:30+09:00",
+        "latitude": 37.8072,
+        "longitude": 128.9041,
+        "accuracyM": 6,
+        "speedKph": 30
+      },
+      {
+        "sequenceNo": 55,
+        "recordedAt": "2026-12-17T14:27:00+09:00",
+        "latitude": 37.8088,
+        "longitude": 128.9022,
+        "accuracyM": 6,
+        "speedKph": 30
+      }
+    ]
+  },
+  "finish": {
+    "endedAt": "2026-12-17T14:27:00+09:00",
+    "expectedSessionCount": 1
+  },
+  "stops": [
+    {
+      "displayName": "안목해변 커피거리",
+      "arrivedAt": "2026-12-17T14:02:30+09:00",
+      "departedAt": "2026-12-17T14:07:00+09:00",
+      "latitude": 37.7713,
+      "longitude": 128.9479
+    },
+    {
+      "displayName": "강문해변",
+      "arrivedAt": "2026-12-17T14:13:00+09:00",
+      "departedAt": "2026-12-17T14:17:30+09:00",
+      "latitude": 37.7954,
+      "longitude": 128.9187
+    },
+    {
+      "displayName": "경포해변",
+      "arrivedAt": "2026-12-17T14:21:00+09:00",
+      "departedAt": "2026-12-17T14:25:30+09:00",
+      "latitude": 37.804,
+      "longitude": 128.908
+    }
+  ]
+}

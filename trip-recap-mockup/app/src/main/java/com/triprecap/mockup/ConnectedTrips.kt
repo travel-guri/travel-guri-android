@@ -242,6 +242,23 @@ internal class ConnectedTrips(context: Context, private val scope: CoroutineScop
         }
     }
 
+    var importingDemo by mutableStateOf(false)
+        private set
+
+    fun importDemo() {
+        if (!BuildConfig.DEBUG || importingDemo || recording || !ready) return
+        importingDemo = true
+        network { client ->
+            try {
+                val id = withContext(Dispatchers.IO) { client.importDemoTrip(app.assets) }
+                trips = withContext(Dispatchers.IO) { client.listTrips().objects() }
+                loadTrip(client, id)
+            } finally {
+                importingDemo = false
+            }
+        }
+    }
+
     fun refresh() = network { refreshNow(it) }
     fun openTrip(id: String) = network { loadTrip(it, id) }
 
