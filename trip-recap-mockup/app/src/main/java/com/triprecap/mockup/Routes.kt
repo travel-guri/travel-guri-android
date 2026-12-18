@@ -2,7 +2,6 @@ package com.triprecap.mockup
 
 import androidx.compose.ui.graphics.Color
 
-/** Figma 벡터 경로 그대로. d 는 SVG path, (dx, dy) 는 지도 프레임 좌표로 옮기는 이동값. */
 class Route(val d: String, val dx: Float, val dy: Float, val color: Color, val width: Float, val round: Boolean = false)
 
 val ROUTE_GANGNEUNG = Route(

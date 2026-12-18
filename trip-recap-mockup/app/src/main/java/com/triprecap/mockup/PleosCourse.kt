@@ -17,7 +17,6 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 
-// Called from the confirmation dialog's main-thread scope. Disposal cancels any pending request.
 internal suspend fun sendPleosCourse(context: Context, stops: List<JSONObject>): String? {
     if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE))
         return "Pleos Connect 차량에서만 내비게이션을 열 수 있어요."
@@ -29,7 +28,7 @@ internal suspend fun sendPleosCourse(context: Context, stops: List<JSONObject>):
     val listener = object : NaviHelperEventListener {
         override fun onRouteStarted(routeStartInfo: RouteStartInfo) { result.complete(null) }
         override fun onRoutingCompleted() { result.complete(null) }
-        override fun onError(errorCode: NaviErrorCode) { result.complete("경로 요청 실패 · $errorCode") }
+        override fun onError(errorCode: NaviErrorCode) { result.complete("경로 요청 실패   $errorCode") }
     }
     var helper: NaviHelper? = null
     return try {

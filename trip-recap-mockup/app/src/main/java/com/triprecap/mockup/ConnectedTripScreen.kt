@@ -1,8 +1,14 @@
 package com.triprecap.mockup
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.Alignment
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -49,7 +55,7 @@ internal fun BoxScope.ConnectedDriving(trips: ConnectedTrips) {
         LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); now = System.currentTimeMillis() } }
         val start = active?.let { java.time.Instant.parse(it.getString("startedAt")).toEpochMilli() } ?: trips.startedAt
         if (trips.recording && start > 0) {
-            T(active?.getString("title") ?: "이번 여행", 28, bold=true, modifier=Modifier.at(40,88))
+            T(active?.displayTitle() ?: "이번 여행", 28, bold=true, modifier=Modifier.at(40,88))
             T("경과 시간    ${durationText(((now-start)/1000).coerceAtLeast(0))}",22,modifier=Modifier.at(40,334))
         }
         T("${trips.distanceKm} km", 88, bold = true, modifier = Modifier.at(40, 130))
@@ -57,6 +63,7 @@ internal fun BoxScope.ConnectedDriving(trips: ConnectedTrips) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun BoxScope.ConnectedTripScreen(trips: ConnectedTrips, requestPermissions: () -> Unit, phoneDemo: Boolean = false) {
     var tab by remember { mutableStateOf(Tab.MAP) }
@@ -71,6 +78,7 @@ internal fun BoxScope.ConnectedTripScreen(trips: ConnectedTrips, requestPermissi
     val id = trip?.getString("id")
     val completed = trip?.optString("status") == "COMPLETED"
     var pin by remember(id) { mutableStateOf<MapPin?>(null) }
+    var lastViewed by remember(id) { mutableStateOf<MapPin?>(null) }
     var showPhotos by remember(id) { mutableStateOf(false) }
     var editor by remember { mutableStateOf<VisitDraft?>(null) }
     var selected by remember(id) { mutableStateOf<JSONObject?>(null) }
@@ -95,20 +103,18 @@ internal fun BoxScope.ConnectedTripScreen(trips: ConnectedTrips, requestPermissi
     Box(Modifier.at(172, 0, 1028, 65).background(C.Base)) {
         GuriFace(Modifier.at(18, 17, 30, 29))
         T("떠나구리", 16, C.Green, true, Modifier.at(54, 22))
-        Tab.entries.forEachIndexed { i, next ->
-            val active = next == tab
-            Box(Modifier.at(130 + i*86, 12, 82, 40).background(if (active) C.Selection else C.Base,
-                RoundedCornerShape(12.dp)).tap { navigate(next) }, contentAlignment = Alignment.Center) {
-                T(next.label, 15, if (active) C.Green else C.Muted, true)
-            }
+        TravelTabs(tab, ::navigate)
+        val status = trips.error ?: when {
+            !trips.ready || trips.syncFailed -> trips.syncStatus
+            !phoneDemo && !trips.locationReady -> trips.locationStatus
+            else -> null
         }
-        T(trips.error ?: if (phoneDemo && trips.ready) "휴대폰 시연 모드" else trips.locationStatus ?: trips.syncStatus,
-            12, C.Muted, modifier = Modifier.at(568, 14, 210, 40), maxLines = 2)
-        Btn("•••", Modifier.at(788, 13, 50, 38), BtnKind.CARD) { menu = true }
+        if (status != null) T(status, 12, C.Muted, modifier = Modifier.at(574, 14, 204, 40), maxLines = 2)
+        val hasAction = !phoneDemo || trips.recording || (trips.ready && trips.locationReady)
+        Btn("목록", Modifier.at(if (hasAction) 788 else 954, 13, 50, 38), BtnKind.CARD) { menu = true }
         if (trips.recording) Btn("여행 종료", Modifier.at(850, 13, 154, 38)) { confirmEnd = true }
         else if (trips.ready && trips.locationReady) Btn("새 여행 시작", Modifier.at(850, 13, 154, 38)) { confirmStart = true }
         else if (!phoneDemo) Btn("위치 연결", Modifier.at(850, 13, 154, 38), onClick = requestPermissions)
-        else Btn("여행 선택", Modifier.at(850, 13, 154, 38), BtnKind.SELECTION) { menu = true }
     }
     when (tab) {
         Tab.BOARD -> ConnectedBoard(trips, initialPost) { navigate(Tab.MAP) }
@@ -129,8 +135,8 @@ internal fun BoxScope.ConnectedTripScreen(trips: ConnectedTrips, requestPermissi
                 T(if (trips.ready) "아직 여행이 없어요" else trips.syncStatus, 23, bold=true, modifier=Modifier.at(40,120))
                 Btn("여행 목록 열기", Modifier.at(40,178,190,48)) { menu = true }
             } else {
-                T(trip.getString("title"), 26, bold=true, modifier=Modifier.at(24,6,476,36), maxLines=1)
-                T("${distanceText(trip.getLong("totalDistanceM"))}    ·    ${durationText(trip.getLong("drivingDurationSec"))}    ·    ${tripStatus(trip.getString("status"))}",
+                T(trip.displayTitle(), 26, bold=true, modifier=Modifier.at(24,6,476,36), maxLines=1)
+                T("${distanceText(trip.getLong("totalDistanceM"))}   ${durationText(trip.getLong("drivingDurationSec"))}   ${tripStatus(trip.getString("status"))}",
                     14, C.Muted, modifier=Modifier.at(24,44))
                 Btn("여행 변경", Modifier.at(510,12,114,40), BtnKind.CARD) { menu = true }
                 if (completed) Btn("리캡 보기", Modifier.at(632,12,120,40)) { tab = Tab.RECAP }
@@ -140,22 +146,27 @@ internal fun BoxScope.ConnectedTripScreen(trips: ConnectedTrips, requestPermissi
                 }
                 val stops = trips.visits.ifEmpty { map.getJSONArray("visits").objects() }
                 val photos = map.optJSONArray("photos")?.objects().orEmpty()
-                TripMapPanel(map, Modifier.at(24,74,642,400), focus = selected, loadPhoto = { trips.photo(id, it) }) { tapped ->
+                fun selectVisit(stop: JSONObject) {
+                    selected = stop
+                    pin = MapPin(stop.getString("id"))
+                }
+                val index = stops.indexOfFirst { it.getString("id") == selected?.getString("id") }
+                val visit = stops.getOrNull(index)
+                TripMapPanel(map, Modifier.at(24,74,642,400), focus = visit, preferredPhoto = lastViewed?.photoId, loadPhoto = { trips.photo(id, it) }) { tapped ->
                     selected = stops.find { it.getString("id") == tapped.visitId }
                     pin = tapped
                     if (selected == null) showPhotos = true
                 }
-                val visit = selected
                 Column(Modifier.at(682,74,322,400).background(C.Card,RoundedCornerShape(16.dp)).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (visit == null) {
-                        T("방문 순서", 19, bold=true)
+                        T("목록", 19, bold=true)
                         if (stops.isEmpty()) T("등록된 방문지가 없어요.", 14, C.Muted)
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(stops) { v ->
                                 val count = photos.count { it.optString("visitId") == v.getString("id") }
                                 Row(Modifier.fillMaxWidth().background(C.Base,RoundedCornerShape(12.dp)).tap {
-                                    selected = v; pin = MapPin(v.getString("id"))
+                                    selectVisit(v)
                                 }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     val cover = photos.firstOrNull { it.optString("visitId")==v.getString("id") }?.getString("photoId")
                                     if (cover != null) TravelImage(Modifier.padding(end=8.dp).size(48.dp,40.dp),cover) { trips.photo(id,cover) }
@@ -166,16 +177,49 @@ internal fun BoxScope.ConnectedTripScreen(trips: ConnectedTrips, requestPermissi
                             }
                         }
                     } else {
-                        val attached = photos.filter { it.optString("visitId") == visit.getString("id") }
-                        Btn("‹  방문 순서", Modifier.size(114.dp,34.dp), BtnKind.SELECTION) { selected = null }
-                        T(visit.getString("displayName"), 20, bold=true, maxLines=1)
-                        T("도착 ${localTime(visit.optString("arrivedAt"))}  ·  출발 ${localTime(visit.optString("departedAt"))}", 13, C.Muted)
-                        val photo = attached.find { it.optString("photoId") == pin?.photoId } ?: attached.firstOrNull()
-                        if (photo != null) {
-                            val photoId = photo.getString("photoId")
-                            TravelImage(Modifier.fillMaxWidth().height(134.dp).tap { showPhotos = true }, photoId) { trips.photo(id, photoId) }
+                        val visitId = visit.getString("id")
+                        val attached = remember(map, visitId) {
+                            orderedPhotos(photos.filter { it.optString("visitId") == visitId }, listOf(visit))
+                                .map { it.getString("photoId") }
                         }
-                        Btn(if (attached.isEmpty()) "사진 추가" else "사진 ${attached.size}장 보기", Modifier.fillMaxWidth().height(40.dp)) { showPhotos = true }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Btn("목록", Modifier.size(70.dp, 36.dp), BtnKind.SELECTION) { selected = null }
+                            Spacer(Modifier.weight(1f))
+                            VisitArrow(false, "이전 방문지", index > 0) { selectVisit(stops[index - 1]) }
+                            T("${index + 1} / ${stops.size}", 14, C.Muted, true)
+                            VisitArrow(true, "다음 방문지", index < stops.lastIndex) { selectVisit(stops[index + 1]) }
+                        }
+                        T(visit.getString("displayName"), 20, bold=true, maxLines=1)
+                        T("도착 ${localTime(visit.optString("arrivedAt"))}   출발 ${localTime(visit.optString("departedAt"))}", 13, C.Muted)
+                        key(visitId, attached) {
+                            val pager = rememberPagerState(initialPage = attached.indexOf(pin?.photoId).coerceAtLeast(0)) { attached.size }
+                            LaunchedEffect(showPhotos, pin) {
+                                val page = attached.indexOf(pin?.photoId)
+                                if (!showPhotos && page >= 0) pager.scrollToPage(page)
+                            }
+                            fun openPhoto(page: Int) {
+                                pin = MapPin(visitId, attached.getOrNull(page))
+                                showPhotos = true
+                            }
+                            if (attached.isNotEmpty()) {
+                                Box(Modifier.fillMaxWidth().height(134.dp)) {
+                                    HorizontalPager(state = pager, pageSpacing = 6.dp, modifier = Modifier.fillMaxSize()) { page ->
+                                        val photoId = attached[page]
+                                        TravelImage(Modifier.fillMaxSize().tap { openPhoto(page) }, photoId) {
+                                            trips.photo(id, photoId)
+                                        }
+                                    }
+                                    if (attached.size > 1) {
+                                        T("${pager.currentPage + 1} / ${attached.size}", 12, C.Text, true,
+                                            Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                                                .background(C.Cluster.copy(alpha = 0.78f), RoundedCornerShape(12.dp))
+                                                .padding(horizontal = 9.dp, vertical = 4.dp))
+                                    }
+                                }
+                            }
+                            Btn(if (attached.isEmpty()) "사진 추가" else "사진 ${attached.size}장 보기",
+                                Modifier.fillMaxWidth().height(40.dp)) { openPhoto(pager.currentPage) }
+                        }
                         if (completed) Btn("방문지 수정", Modifier.fillMaxWidth().height(38.dp), BtnKind.SELECTION) {
                             editor = VisitDraft(id,visit.getString("id"),visit.getString("displayName"),visit.getString("arrivedAt"),
                                 visit.getDouble("latitude").toString(),visit.getDouble("longitude").toString(),
@@ -187,9 +231,8 @@ internal fun BoxScope.ConnectedTripScreen(trips: ConnectedTrips, requestPermissi
             }
         }
     }
-    BackHandler(menu || confirmEnd || confirmStart || showPhotos) {
+    BackHandler(menu || confirmEnd || confirmStart) {
         when {
-            showPhotos -> showPhotos = false
             menu -> menu = false
             confirmEnd -> confirmEnd = false
             else -> confirmStart = false
@@ -197,19 +240,34 @@ internal fun BoxScope.ConnectedTripScreen(trips: ConnectedTrips, requestPermissi
     }
     if (menu) Modal(42,470,left=368,width=620,onDismiss={menu=false}) {
         T("여행 기록",24,bold=true,modifier=Modifier.at(24,20))
-        Btn("새로고침",Modifier.at(456,14,138,40),BtnKind.SELECTION) { trips.refresh() }
-        if (BuildConfig.DEBUG && trips.ready && !trips.recording) Btn("시연 여행 불러오기",Modifier.at(254,14,190,40),BtnKind.SELECTION) { trips.importDemo() }
         LazyColumn(Modifier.at(24,74,570,310),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             items(trips.trips) { item ->
-                Btn("${localTime(item.getString("startedAt"))}     ${item.getString("title")}",Modifier.fillMaxWidth().height(48.dp),BtnKind.CARD) {
-                    trips.openTrip(item.getString("id")) { navigate(Tab.MAP); menu=false }
+                Row(
+                    Modifier.fillMaxWidth().height(48.dp).tap {
+                        trips.openTrip(item.getString("id")) { navigate(Tab.MAP); menu = false }
+                    },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    T(localTime(item.getString("startedAt")), 14, C.Muted, modifier = Modifier.width(112.dp))
+                    T(item.displayTitle(), 15, bold = true, maxLines = 1)
                 }
             }
         }
         Btn("닫기",Modifier.at(456,400,138,44)) { menu=false }
     }
     if (showPhotos && map != null && trip != null) {
-        PhotoPanel(trips, map, trip, pin) { showPhotos = false }
+        PhotoPanel(trips, map, trip, pin) { viewed ->
+            showPhotos = false
+            if (viewed != null && tab == Tab.MAP) {
+                lastViewed = viewed
+                val target = trips.visits.ifEmpty { map.getJSONArray("visits").objects() }
+                    .find { it.getString("id") == viewed.visitId }
+                if (target != null) {
+                    selected = target
+                    pin = viewed
+                }
+            }
+        }
     }
     if (confirmStart) Modal(140,245,onDismiss={confirmStart=false}) {
         ModalHeader("새 여행을 시작할까요?", "이동 경로와 주행 거리를 기록해요.", "주행 중에는 기록 화면으로 전환돼요.")
@@ -217,7 +275,7 @@ internal fun BoxScope.ConnectedTripScreen(trips: ConnectedTrips, requestPermissi
         Btn("기록 시작",Modifier.at(238,170,204,48)) { confirmStart=false; trips.start() }
     }
     if (confirmEnd) Modal(140, 245, onDismiss = { confirmEnd = false }) {
-        ModalHeader("여행을 마칠까요?", "기록을 이어가거나 여행을 종료할 수 있어요.")
+        ModalHeader("여행을 마칠까요?")
         Btn("기록 계속", Modifier.at(24, 170, 204, 48), BtnKind.SELECTION) { confirmEnd = false }
         Btn("여행 종료", Modifier.at(238, 170, 204, 48)) { trips.finish(); confirmEnd = false }
     }
@@ -375,5 +433,26 @@ private fun TimeChoice(label: String, value: String, fallback: String, set: (Str
             },t.year,t.monthValue-1,t.dayOfMonth).show()
         }
         if (label=="출발" && value.isNotBlank()) Btn("지우기",Modifier.size(72.dp,44.dp),BtnKind.CARD) { set("") }
+    }
+}
+
+@Composable
+internal fun VisitArrow(forward: Boolean, label: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.size(46.dp, 40.dp)
+            .background(if (enabled) C.Selection else C.Base, RoundedCornerShape(12.dp))
+            .semantics { contentDescription = label }
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.size(20.dp)) {
+            val color = if (enabled) C.Text else C.Muted.copy(alpha = 0.4f)
+            val dx = if (forward) 3.dp.toPx() else -3.dp.toPx()
+            val dy = 6.dp.toPx()
+            val tip = center + Offset(dx, 0f)
+            for (y in listOf(-dy, dy)) {
+                drawLine(color, center + Offset(-dx, y), tip, 2.6.dp.toPx(), StrokeCap.Round)
+            }
+        }
     }
 }

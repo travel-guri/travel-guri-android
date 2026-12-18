@@ -3,13 +3,13 @@ package com.triprecap.mockup
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
@@ -48,7 +48,9 @@ internal fun BoxScope.RecapPanel(trips: ConnectedTrips, id: String, photos: (Map
     val recap = data
     val published = recap != null && !recap.isNull("publishedRevision")
     val failed = recap?.optString("status") == "FAILED"
-    val cover = recap?.takeUnless { it.isNull("coverPhotoId") }?.getString("coverPhotoId")
+    val visiblePhotos = trips.tripMap?.optJSONArray("photos")?.objects().orEmpty()
+    val cover = recap?.optString("coverPhotoId")?.takeIf { id -> visiblePhotos.any { it.getString("photoId") == id } }
+        ?: visiblePhotos.firstOrNull()?.getString("photoId")
     var image by remember(cover, refresh) { mutableStateOf<Bitmap?>(null) }
     var imageError by remember(cover, refresh) { mutableStateOf(false) }
     LaunchedEffect(cover, refresh) {
@@ -67,9 +69,14 @@ internal fun BoxScope.RecapPanel(trips: ConnectedTrips, id: String, photos: (Map
             busy -> if (published) "갱신 중" else "준비 중"
             else -> "완성"
         }
-        val previous = if (published && (busy || failed || error)) " · 이전 기록 표시 중" else ""
-        T("여행 리캡 · $label$previous", 22, C.Green, true, Modifier.at(24, 22))
-        if (!busy) Btn(if (failed && !error) "다시 생성" else "새로고침",
+        if (!published) {
+            T(label, 18, C.Green, true, Modifier.at(24, 22))
+        } else if (busy || failed || error) {
+            T("$label (이전 기록 표시 중)", 14, C.Muted, modifier = Modifier.at(406, 26))
+        } else if (recap.optString("status") == "READY") {
+            ShareRecap(trips, id, recap.getLong("publishedRevision"), opened)
+        }
+        if (!busy && (failed || error)) Btn(if (failed && !error) "다시 생성" else "다시 시도",
             Modifier.at(686, 14, 136, 42), BtnKind.SELECTION) {
             retry = failed && !error
             refresh++
@@ -88,37 +95,65 @@ internal fun BoxScope.RecapPanel(trips: ConnectedTrips, id: String, photos: (Map
             val seconds = recap.getLong("drivingDurationSec")
             val meters = recap.getLong("distanceM")
             val stops = trips.visits.filter { it.optString("status") == "ACCEPTED" }
-            val all = trips.tripMap?.optJSONArray("photos")?.objects().orEmpty()
+            val all = remember(trips.tripMap, stops) {
+                orderedPhotos(trips.tripMap?.optJSONArray("photos")?.objects().orEmpty(), stops)
+            }
+            val groups = all.groupBy { photo ->
+                stops.indexOfFirst { it.getString("id") == photo.optString("visitId") }
+            }
+            Column(Modifier.at(24, 10, 360, 64)) {
+                T(recap.displayTitle(), 24, bold = true, maxLines = 1)
+                T("${time("startedAt")} – ${time("endedAt")}", 14, C.Muted, maxLines = 1)
+            }
             Btn("사진 더 추가", Modifier.at(24,404,360,46), BtnKind.SELECTION) { photos(null) }
-            LazyColumn(Modifier.at(404, 76, 546, 378), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item { T(recap.getString("title"), 26, bold = true) }
-                item { T("${time("startedAt")} – ${time("endedAt")}", 16, C.Muted) }
+            LazyColumn(Modifier.at(404, 80, 546, 374), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 item { TripStats(meters, seconds, stops.size, all.size) }
                 item { T("방문 순서대로 본 여행", 16, bold=true) }
-                item {
-                    LazyRow(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                        items(stops.size) { index ->
-                            val stop = stops[index]
-                            val key = stop.getString("id")
-                            val matches = all.filter { it.optString("visitId") == key }
-                            Column(Modifier.width(166.dp).tap { photos(MapPin(key)) }) {
-                                val photo = matches.firstOrNull()?.getString("photoId")
-                                val tile = Modifier.size(166.dp,78.dp)
-                                if (photo == null) Box(tile.background(C.Base,RoundedCornerShape(12.dp)), contentAlignment=androidx.compose.ui.Alignment.Center) { T("사진 추가  +",13,C.Green) }
-                                else TravelImage(tile,photo) { trips.photo(id,photo) }
-                                T("${index+1} · ${stop.getString("displayName")} (${matches.size})", 14, maxLines=1)
+                fun androidx.compose.foundation.lazy.LazyListScope.gallery(index: Int, name: String) {
+                    val entries = groups[index].orEmpty()
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().background(C.Base, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            T("$name  (${entries.size}장)", 14, C.Text, true,
+                                align = androidx.compose.ui.text.style.TextAlign.Center)
+                            if (entries.isEmpty()) {
+                                T("사진 추가  +", 14, C.Green, modifier = Modifier.tap {
+                                    photos(MapPin(stops[index].getString("id")))
+                                }.padding(horizontal = 12.dp, vertical = 4.dp))
+                            }
+                            entries.chunked(6).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    row.forEach { entry ->
+                                        val photoId = entry.getString("photoId")
+                                        TravelImage(Modifier.size(82.dp, 52.dp).tap {
+                                            photos(MapPin(null, photoId))
+                                        }, photoId) { trips.photo(id, photoId) }
+                                    }
+                                }
                             }
                         }
                     }
                 }
-                if (!busy && !error && recap.optString("status") == "READY") {
-                    item { ShareRecap(trips, id, recap.getLong("publishedRevision"), opened) }
+                stops.forEachIndexed { index, stop ->
+                    gallery(index, "${index + 1}. ${stop.getString("displayName")}")
                 }
-                item { T(recap.getString("summary"), 15, C.Muted) }
-                val highlights = recap.getJSONArray("highlights")
-                items(highlights.length()) { i ->
-                    val stop = highlights.getJSONObject(i)
-                    T("${stop.getString("title")}  ·  ${stop.getString("description")}", 14)
+                if (-1 in groups) gallery(-1, "기타 사진")
+                item {
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 8.dp)
+                            .background(C.Base, RoundedCornerShape(12.dp)).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        T("여행 요약", 15, C.Green, true)
+                        T("${stops.size}곳을 방문하고 사진 ${all.size}장을 남겼어요.", 16, bold = true)
+                        if (stops.size > 1) {
+                            T(stops.joinToString(" → ") { it.getString("displayName") }, 14, C.Muted)
+                        }
+                    }
                 }
             }
         } else if (busy) {

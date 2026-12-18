@@ -12,7 +12,8 @@ require(apiUrl.isEmpty() || apiUrl.matches(Regex("""https://[A-Za-z0-9.:-]+|http
 }
 
 val localProperties = rootProject.file("local.properties")
-val kakaoNativeAppKey = if (localProperties.isFile) {
+val routeOnly = providers.gradleProperty("routeOnly").orNull == "true"
+val kakaoNativeAppKey = if (!routeOnly && localProperties.isFile) {
     localProperties.inputStream().use { input ->
         Properties().apply { load(input) }.getProperty("KAKAO_NATIVE_APP_KEY", "").trim()
     }
@@ -24,6 +25,9 @@ require(kakaoNativeAppKey.matches(Regex("[A-Za-z0-9]*"))) {
 android {
     namespace = "com.triprecap.mockup"
     compileSdk = 35
+    if (routeOnly) {
+        packaging.jniLibs.excludes.add("**/libK3fAndroid.so")
+    }
     useLibrary("android.car", false)
 
     defaultConfig {

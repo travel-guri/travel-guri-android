@@ -30,9 +30,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// ───────────────────────── 01 · 주행 중 ─────────────────────────
-// 1200x560 루트 Box 안에서 호출. 계기판(왼쪽 172) 오른쪽 전체를 쓴다.
-
 @Composable
 fun BoxScope.DrivingScreen(recording: Boolean, km: Int, animateMarker: Boolean) {
     val route = ROUTE_DRIVING
@@ -46,7 +43,6 @@ fun BoxScope.DrivingScreen(recording: Boolean, km: Int, animateMarker: Boolean) 
         else markerDistance.snapTo(0f)
     }
 
-    // 경로 지도
     Box(Modifier.at(172, 0, 578, 560).clipToBounds().background(C.Land)) {
         Img(R.drawable.map_driving, Modifier.fillMaxSize(), crop = true)
         RouteLine(route, outline = C.Dark, outlineWidth = 13f)
@@ -59,7 +55,6 @@ fun BoxScope.DrivingScreen(recording: Boolean, km: Int, animateMarker: Boolean) 
             T("경포로 방면 우회전", 13, modifier = Modifier.at(14, 38))
         }
         T("© OpenStreetMap contributors", 9, Color(0x73FFFFFF), modifier = Modifier.at(24, 474))
-        // 내 위치 · 떠나구리 (52x66): 진행 방향 삼각형 + 초록 테두리 원 안의 얼굴
         val marker = routeMeasure.getPosition(markerDistance.value)
         Box(Modifier.at(route.dx + marker.x - 26, route.dy + marker.y - 40, 52, 66)) {
             Canvas(Modifier.at(17, 0, 18, 12)) {
@@ -75,11 +70,10 @@ fun BoxScope.DrivingScreen(recording: Boolean, km: Int, animateMarker: Boolean) 
         }
         Box(Modifier.at(20, 494, 538, 48).clip(RoundedCornerShape(12.dp)).background(Color(0xF20B100E))) {
             T("14:32 도착", 16, bold = true, modifier = Modifier.at(13, 12))
-            T("12.4 km · 21분", 12, C.Muted, modifier = Modifier.at(396, 14))
+            T("12.4 km   21분", 12, C.Muted, modifier = Modifier.at(396, 14))
         }
     }
 
-    // 여행 기록 미터기
     Box(Modifier.at(750, 0, 450, 560).background(C.Base)) {
         Box(
             Modifier.at(32, 26, if (recording) 110 else 96, 29).clip(RoundedCornerShape(15.dp))
@@ -92,7 +86,6 @@ fun BoxScope.DrivingScreen(recording: Boolean, km: Int, animateMarker: Boolean) 
         Img(R.drawable.guri_meter, Modifier.at(115, 105.5, 220, 196))
         if (recording) {
             T("이번 여행 거리", 14, bold = true, modifier = Modifier.at(115, 303.5).width(220.dp), align = TextAlign.Center)
-            // 미터기 거리(104)는 차량 화면 전용 큰 숫자: 줄 높이 100%
             Box(Modifier.at(115, 322.5, 220, 104)) {
                 Text(
                     "$km", color = C.Text, fontSize = 104.sp, lineHeight = 104.sp, fontWeight = FontWeight.Bold,
@@ -102,7 +95,7 @@ fun BoxScope.DrivingScreen(recording: Boolean, km: Int, animateMarker: Boolean) 
                 T("km", 30, C.Muted, bold = true, modifier = Modifier.at(150.5, 64))
             }
             Box(Modifier.at(32, 477, 386, 47)) {
-                T("다음 방문지 · 경포대 해변", 16, bold = true, modifier = Modifier.at(0, 8))
+                T("다음 방문지   경포대 해변", 16, bold = true, modifier = Modifier.at(0, 8))
                 T("12 km", 24, C.Green, bold = true, modifier = Modifier.at(266, 0).width(120.dp), align = TextAlign.End)
                 Box(Modifier.at(0, 39, 386, 8).clip(RoundedCornerShape(4.dp)).background(C.Card))
                 Box(Modifier.at(0, 39, 247, 8).clip(RoundedCornerShape(4.dp)).background(C.Green))
@@ -113,8 +106,6 @@ fun BoxScope.DrivingScreen(recording: Boolean, km: Int, animateMarker: Boolean) 
         }
     }
 }
-
-// ───────────────────────── 01.3 리캡 생성 중 · 01.4 리캡 완성 ─────────────────────────
 
 private class Confetti(val x: Float, val y: Float, val w: Float, val h: Float, val color: Color, val rot: Float, val round: Boolean)
 
@@ -138,12 +129,10 @@ private val CONFETTI = listOf(
 
 @Composable
 fun BoxScope.RecapReadyScreen(done: Boolean, onOpenRecap: () -> Unit) {
-    // 배경 빛
     Canvas(Modifier.at(156, -60, 560, 560)) {
         drawCircle(Brush.radialGradient(listOf(Color(0x2642CF83), Color.Transparent)), size.minDimension / 2, Offset(size.width / 2, size.height / 2))
     }
 
-    // 경로 카드
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(done) { if (done) reveal.animateTo(1f, tween(900)) else reveal.snapTo(0f) }
     Box(
@@ -153,7 +142,6 @@ fun BoxScope.RecapReadyScreen(done: Boolean, onOpenRecap: () -> Unit) {
         Img(R.drawable.map_recap_card, Modifier.at(-110, -10, 618, 495), crop = true)
         Box(Modifier.fillMaxSize().background(Color(0x33151C19)))
         if (done) {
-            // 경로 드러내기: 아래(출발)에서 위로
             Box(Modifier.at(0, 440 * (1 - reveal.value), 470, 440 * reveal.value).clipToBounds()) {
                 Box(Modifier.at(0, -440 * (1 - reveal.value), 470, 440)) {
                     RouteLine(ROUTE_CARD_OUTLINE)
@@ -170,7 +158,7 @@ fun BoxScope.RecapReadyScreen(done: Boolean, onOpenRecap: () -> Unit) {
                 }
             }
             Box(Modifier.at(322, 14, 134, 26).clip(RoundedCornerShape(13.dp)).background(Color(0xE60B100E))) {
-                T("오늘의 경로 · 238 km", 12, bold = true, modifier = Modifier.at(10, 6))
+                T("오늘의 경로   238 km", 12, bold = true, modifier = Modifier.at(10, 6))
             }
         }
         T("© OpenStreetMap contributors", 9, Color(0x73FFFFFF), modifier = Modifier.at(330, 424))
@@ -181,7 +169,6 @@ fun BoxScope.RecapReadyScreen(done: Boolean, onOpenRecap: () -> Unit) {
         return
     }
 
-    // 리캡 완성 안내 (172..700)
     CONFETTI.forEach { c ->
         Box(
             Modifier.at(c.x, c.y, c.w, c.h).rotate(c.rot)
@@ -190,7 +177,7 @@ fun BoxScope.RecapReadyScreen(done: Boolean, onOpenRecap: () -> Unit) {
     }
     Img(R.drawable.guri_arrive, Modifier.at(326, 96, 220, 176))
     T("강릉 1박 2일 리캡 완성!", 30, bold = true, modifier = Modifier.at(172, 284).width(528.dp), align = TextAlign.Center)
-    T("238 km · 방문 4곳 · 사진 21장", 13, C.Muted, modifier = Modifier.at(172, 332).width(528.dp), align = TextAlign.Center)
+    T("238 km   방문 4곳   사진 21장", 13, C.Muted, modifier = Modifier.at(172, 332).width(528.dp), align = TextAlign.Center)
     Box(Modifier.at(304, 360, 139, 26).clip(RoundedCornerShape(13.dp)).background(C.Card)) {
         Box(Modifier.at(10, 9, 8, 8).clip(CircleShape).background(C.Blue))
         T("비 오는 영동고속도로", 12, bold = true, modifier = Modifier.at(24, 6))

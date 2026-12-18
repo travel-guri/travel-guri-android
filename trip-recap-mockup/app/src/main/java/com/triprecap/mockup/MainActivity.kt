@@ -115,10 +115,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/**
- * Figma 프레임(1200x560)을 화면에 맞춰 확대한다. 이 안에서는 1dp = Figma 1px, 1sp = Figma 글자 1px.
- * 화면 비율이 다르면 남는 곳은 계기판 색으로 채운다.
- */
 @Composable
 private fun DesignCanvas(content: @Composable BoxScope.() -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(C.Cluster).systemBarsPadding(), contentAlignment = Alignment.Center) {
@@ -133,7 +129,6 @@ private fun DesignCanvas(content: @Composable BoxScope.() -> Unit) {
 private fun BoxScope.App(gearMonitor: GearMonitor, connected: ConnectedTrips?, phoneDemo: Boolean, requestPermissions: () -> Unit) {
     val state = remember { AppState() }
 
-    // SDK를 쓸 수 없는 환경(일반 에뮬레이터 등)에서만 데모 토글로 전환
     var demoDriving by remember { mutableStateOf(false) }
     val sdkUnavailable = connected == null && !gearMonitor.connected && gearMonitor.error != null
     val driving = when {
@@ -154,7 +149,6 @@ private fun BoxScope.App(gearMonitor: GearMonitor, connected: ConnectedTrips?, p
         }
     }
 
-    // 기어 신호 수신 → 화면이 실제로 그려지기까지 걸린 시간 기록 (요구사항: 0.5초 이내)
     LaunchedEffect(driving) {
         withFrameNanos { }
         if (gearMonitor.lastSignalAt > 0) {
@@ -173,23 +167,20 @@ private fun BoxScope.App(gearMonitor: GearMonitor, connected: ConnectedTrips?, p
     var km by remember { mutableIntStateOf(0) }
     var wasDriving by remember { mutableStateOf(false) }
 
-    // 주행 ↔ 주차 전환
     LaunchedEffect(driving) {
         if (driving) {
             state.dialog = null // 주행 중에는 팝업을 띄우지 않는다
         } else if (wasDriving && state.recording) {
-            state.dialog = Dialog.EndTrip // 01.2 주차 후 기록 복귀
+            state.dialog = Dialog.EndTrip
         }
         wasDriving = driving
     }
-    // 거리 숫자 (1km 단위 갱신) — 목업: 주행하는 동안 일정 간격으로 증가
     LaunchedEffect(driving, state.recording) {
         while (driving && state.recording) {
             delay(1500)
             km += 1
         }
     }
-    // 01.3 리캡 생성 중 → 01.4 리캡 완성
     LaunchedEffect(state.phase) {
         if (state.phase == Phase.GENERATING) {
             delay(2200)
@@ -204,7 +195,7 @@ private fun BoxScope.App(gearMonitor: GearMonitor, connected: ConnectedTrips?, p
         state.phase != Phase.NORMAL -> RecapReadyScreen(done = state.phase == Phase.DONE) {
             state.phase = Phase.NORMAL
             state.openTrip("gangneung", Tab.RECAP)
-            state.dialog = Dialog.NewItem // 05.1 새 아이템 획득
+            state.dialog = Dialog.NewItem
         }
         else -> {
             TopNav(state)
@@ -232,8 +223,6 @@ private fun BoxScope.App(gearMonitor: GearMonitor, connected: ConnectedTrips?, p
     if (sdkUnavailable) DemoGearToggle(driving) { demoDriving = !demoDriving }
 }
 
-// ───────────────────────── 차량 계기판 (왼쪽 172) ─────────────────────────
-
 @Composable
 private fun BoxScope.Cluster(speed: Int?, gear: String, driving: Boolean) {
     Box(Modifier.at(0, 0, 172, 560).background(C.Cluster)) {
@@ -251,25 +240,12 @@ private fun BoxScope.Cluster(speed: Int?, gear: String, driving: Boolean) {
     }
 }
 
-// ───────────────────────── 상단 탐색 (172..1200 x 0..65) ─────────────────────────
-
 @Composable
 private fun BoxScope.TopNav(state: AppState) {
     Box(Modifier.at(172, 0, 1028, 65).background(C.Base)) {
         GuriFace(Modifier.at(18, 17, 30, 29.1))
         T("떠나구리", 16, C.Green, bold = true, modifier = Modifier.at(54, 22))
-        var x = 129
-        Tab.entries.forEach { t ->
-            val w = if (t == Tab.CALENDAR) 84 else 74
-            val on = t == state.tab
-            Box(
-                Modifier.at(x, 13, w, 38).clip(RoundedCornerShape(12.dp))
-                    .background(if (on) C.Selection else C.Base)
-                    .tap { state.selectedPlace = null; state.tab = t },
-                contentAlignment = Alignment.Center,
-            ) { T(t.label, 14, if (on) C.Green else C.Muted, bold = true) }
-            x += w + 4
-        }
+        TravelTabs(state.tab) { state.selectedPlace = null; state.tab = it }
         if (state.tab == Tab.RECAP) {
             Box(Modifier.at(870, 14, 136, 36).clip(RoundedCornerShape(12.dp)).background(Color(0xFF1B3528))) {
                 Box(Modifier.at(18, 12, 12, 12).clip(CircleShape).background(C.Green))
@@ -284,11 +260,10 @@ private fun BoxScope.TopNav(state: AppState) {
     }
 }
 
-/** SDK를 쓸 수 없는 환경용: 기어 P/D 수동 전환 (계기판 아래쪽) */
 @Composable
 private fun BoxScope.DemoGearToggle(driving: Boolean, onToggle: () -> Unit) {
     Box(
         Modifier.at(20, 478, 96, 30).clip(RoundedCornerShape(15.dp)).background(C.Card).tap(onToggle),
         contentAlignment = Alignment.Center,
-    ) { T(if (driving) "데모 · D → P" else "데모 · P → D", 12, C.Muted, bold = true) }
+    ) { T(if (driving) "데모   D → P" else "데모   P → D", 12, C.Muted, bold = true) }
 }

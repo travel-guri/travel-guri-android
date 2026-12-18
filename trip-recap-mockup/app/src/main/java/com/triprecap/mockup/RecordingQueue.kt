@@ -42,7 +42,6 @@ internal class RecordingQueue(context: Context, namespace: String) :
     fun parks(parked: Boolean, at: Long) = transaction { db ->
         val current = state(db) ?: return@transaction
         val session = current.session
-        // Keep measuring during a parking stop so the server can establish actual dwell.
         if (!parked && current.parked && session != null) closeSession(db, current, session, at)
         current.parked = parked
         if (!parked && current.session == null) {

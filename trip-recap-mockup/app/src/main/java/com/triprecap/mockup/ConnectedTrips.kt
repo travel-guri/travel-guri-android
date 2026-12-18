@@ -26,6 +26,7 @@ import kotlinx.coroutines.ensureActive
 internal class ConnectedTrips(context: Context, private val scope: CoroutineScope) {
 
     private val app = context.applicationContext
+    private val examples = ExampleBoard(app)
     private val origin = BuildConfig.TRAVEL_GURI_API_URL
     private val local = Mutex()
     private var queue: RecordingQueue? = null
@@ -39,6 +40,8 @@ internal class ConnectedTrips(context: Context, private val scope: CoroutineScop
     var locationStatus by mutableStateOf<String?>(null)
     var locationReady by mutableStateOf(false)
     var currentLocation by mutableStateOf<LocationData?>(null)
+        private set
+    var syncFailed by mutableStateOf(false)
         private set
     var syncStatus by mutableStateOf("Pleos 차량 연결을 기다리는 중")
         private set
@@ -103,7 +106,7 @@ internal class ConnectedTrips(context: Context, private val scope: CoroutineScop
         } catch (exception: CancellationException) {
             throw exception
         } catch (_: Exception) {
-            syncStatus = "휴대폰 시연 모드를 초기화하지 못했습니다."
+            syncStatus = "여행 데이터를 불러오지 못했습니다."
         }
     }
 
@@ -127,6 +130,7 @@ internal class ConnectedTrips(context: Context, private val scope: CoroutineScop
                         if (next.path.endsWith("/finish") || next.path.count { it == '/' } == 2) changed = true
                     }
                 }
+                syncFailed = false
                 syncStatus = if (recording) "여행 기록 중" else "여행 기록 동기화됨"
                 if (changed || firstRefresh || ended != null) {
                     refreshNow(client)
@@ -144,13 +148,15 @@ internal class ConnectedTrips(context: Context, private val scope: CoroutineScop
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: TravelApiError) {
+                syncFailed = true
                 syncStatus = if (!enrolled && exception.status == 409) {
                     "이 차량의 기존 설치 인증을 확인해 주세요."
                 } else {
-                    "서버 응답 ${exception.status} · 기록은 기기에 보관 중"
+                    "서버 응답 ${exception.status} / 기록은 기기에 보관 중"
                 }
             } catch (exception: Exception) {
-                syncStatus = "서버 연결 대기 · 기록은 기기에 보관 중"
+                syncFailed = true
+                syncStatus = "서버 연결 대기 / 기록은 기기에 보관 중"
             }
             delay(3_000)
         }
@@ -250,20 +256,25 @@ internal class ConnectedTrips(context: Context, private val scope: CoroutineScop
     }
 
     suspend fun posts(limit: Int, offset: Int, saved: Boolean) = withContext(Dispatchers.IO) {
-        checkNotNull(api).posts(limit, offset, saved).objects()
+        val localPosts = examples.posts(saved)
+        val client = checkNotNull(api)
+        if (localPosts.isEmpty()) return@withContext client.posts(limit, offset, saved).objects()
+        val start = (offset - localPosts.size).coerceAtLeast(0)
+        val remote = client.posts(limit, start, saved).objects()
+        if (start > 0) remote else (remote.take(1) + localPosts + remote.drop(1)).drop(offset).take(limit)
     }
 
     suspend fun progress() = withContext(Dispatchers.IO) {
         checkNotNull(api).request("GET","/progress") as JSONObject
     }
     suspend fun course(id: String, includeTrack: Boolean) = withContext(Dispatchers.IO) {
-        checkNotNull(api).request("GET", "/posts/$id/course?includeTrack=$includeTrack") as JSONObject
+        examples.course(id) ?: checkNotNull(api).request("GET", "/posts/$id/course?includeTrack=$includeTrack") as JSONObject
     }
     suspend fun publicPhoto(id: String, image: String) = withContext(Dispatchers.IO) {
         checkNotNull(api).photo(id, image, true)
     }
     suspend fun react(id: String, save: Boolean, active: Boolean) = withContext(Dispatchers.IO) {
-        checkNotNull(api).request("PUT", "/posts/$id/reaction?save=$save&active=$active") as JSONObject
+        examples.react(id, save, active) ?: checkNotNull(api).request("PUT", "/posts/$id/reaction?save=$save&active=$active") as JSONObject
     }
     suspend fun preview(id: String) = withContext(Dispatchers.IO) {
         val client = checkNotNull(api)
@@ -271,7 +282,7 @@ internal class ConnectedTrips(context: Context, private val scope: CoroutineScop
         try { map.put("photos", client.photos(id)) } catch (_: java.io.IOException) { }
         map
     }
-    suspend fun post(id: String) = withContext(Dispatchers.IO) { checkNotNull(api).post(id) }
+    suspend fun post(id: String) = withContext(Dispatchers.IO) { examples.post(id) ?: checkNotNull(api).post(id) }
     suspend fun unpublish(id: String) = withContext(Dispatchers.IO) { checkNotNull(api).unpublish(id) }
 
     suspend fun recap(id: String, retry: Boolean) = withContext(Dispatchers.IO) {

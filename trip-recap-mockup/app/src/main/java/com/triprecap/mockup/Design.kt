@@ -2,6 +2,9 @@ package com.triprecap.mockup
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,10 +34,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/**
- * Figma "디자인 가이드 · 떠나구리" 토큰.
- * 화면 전체가 1200x560 디자인 캔버스에 맞춰 확대되므로 1dp = Figma 1px, 1sp = Figma 글자 1px 이다.
- */
 object C {
     val Base = Color(0xFF151C19)      // 배경/화면
     val Cluster = Color(0xFF0B100E)   // 계기판 · 어두운 칩 배경
@@ -51,7 +50,6 @@ object C {
     val Purple = Color(0xFFA594FF)    // 차량 순간 · 야간
 }
 
-/** Figma 텍스트. size 는 Figma 글자 크기(px) 그대로. 줄 높이는 Figma 와 같은 1.2배. */
 @Composable
 fun T(
     text: String,
@@ -62,7 +60,7 @@ fun T(
     maxLines: Int = Int.MAX_VALUE,
     align: TextAlign? = null,
 ) = Text(
-    text,
+    text.withoutMiddleDots(),
     modifier = modifier,
     color = color,
     fontSize = size.sp,
@@ -77,23 +75,19 @@ fun T(
     ),
 )
 
-/** Figma 좌표 그대로 배치 (부모는 고정 크기 Box). 반드시 Modifier 체인의 맨 앞에 쓴다. */
 fun Modifier.at(x: Number, y: Number): Modifier = this.offset(x.toFloat().dp, y.toFloat().dp)
 
 fun Modifier.at(x: Number, y: Number, w: Number, h: Number): Modifier =
-    // unbounded: 부모보다 크거나 밖으로 나가는 레이어도 Figma 크기 그대로 둔다 (부모가 clip)
     this.offset(x.toFloat().dp, y.toFloat().dp)
         .wrapContentSize(Alignment.TopStart, unbounded = true)
         .size(w.toFloat().dp, h.toFloat().dp)
 
-/** 물결 효과 없는 클릭 */
 @Composable
 fun Modifier.tap(onClick: () -> Unit): Modifier =
     this.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
 
 enum class BtnKind { GREEN, SELECTION, CARD, DARK }
 
-/** 모서리 12 버튼. GREEN=주요, SELECTION=보조(초록 어두운 배경), CARD=카드색, DARK=계기판색 */
 @Composable
 fun Btn(
     text: String,
@@ -121,7 +115,6 @@ fun Btn(
     ) { T(text, textSize, fg, bold = true, maxLines = 1) }
 }
 
-/** 방문 순서 번호 핀 (노랑 원 + 어두운 숫자) */
 @Composable
 fun Pin(n: Int, modifier: Modifier = Modifier, size: Int = 23, selected: Boolean = false) {
     Box(
@@ -132,7 +125,6 @@ fun Pin(n: Int, modifier: Modifier = Modifier, size: Int = 23, selected: Boolean
     ) { T("$n", if (size >= 27) 14 else if (size >= 23) 13 else 11, C.Dark, bold = true) }
 }
 
-/** drawable 을 지정한 칸에 채워 넣는 이미지 (사진·지도는 crop=true) */
 @Composable
 fun Img(@DrawableRes id: Int, modifier: Modifier = Modifier, crop: Boolean = false) =
     Image(
@@ -140,15 +132,9 @@ fun Img(@DrawableRes id: Int, modifier: Modifier = Modifier, crop: Boolean = fal
         contentScale = if (crop) ContentScale.Crop else ContentScale.Fit,
     )
 
-/** 떠나구리 얼굴 (탐험 모자). Figma 컴포넌트 "캐릭터/떠나구리 · 탐험 모자" (102x99 비율) */
 @Composable
 fun GuriFace(modifier: Modifier = Modifier) = Img(R.drawable.guri_face, modifier)
 
-/**
- * 팝업. 1200x560 루트 Box 안에서 호출한다.
- * 계기판(왼쪽 172) 을 뺀 영역을 어둡게 덮고, Figma 와 같은 위치(x=453, 폭 466)에 카드를 띄운다.
- * content 안의 좌표는 카드 왼쪽 위 기준.
- */
 @Composable
 fun BoxScope.Modal(
     top: Number,
@@ -170,9 +156,29 @@ fun BoxScope.Modal(
     )
 }
 
-/** 팝업 공통 머리말: 제목(24 Bold) + 설명 줄들(13) */
 @Composable
 fun BoxScope.ModalHeader(title: String, vararg lines: String) {
     T(title, 24, bold = true, modifier = Modifier.at(24, 21))
     lines.forEachIndexed { i, s -> T(s, 13, C.Text, modifier = Modifier.at(24, 66 + i * 28)) }
 }
+
+@Composable
+internal fun TravelTabs(selected: Tab, onSelect: (Tab) -> Unit) {
+    Box(Modifier.at(130, 9, 436, 46).background(C.Cluster, RoundedCornerShape(15.dp)).selectableGroup()) {
+        Tab.entries.forEachIndexed { index, tab ->
+            val active = selected == tab
+            Box(
+                Modifier.at(3 + index * 86, 3, 86, 40)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (active) C.Selection else Color.Transparent)
+                    .selectable(selected = active, role = Role.Tab) { onSelect(tab) },
+                contentAlignment = Alignment.Center
+            ) {
+                T(tab.label, 15, if (active) C.Green else C.Muted, bold = true)
+            }
+        }
+    }
+}
+
+private val middleDots = Regex(""" *[\u00b7\u318d\u30fb] *""")
+internal fun String.withoutMiddleDots() = replace(middleDots, ", ")

@@ -53,7 +53,7 @@ import com.kakao.vectormap.route.RouteLineStyle
 import com.kakao.vectormap.route.RouteLineStyles
 import org.json.JSONObject
 
-internal data class MapPin(val visitId: String?, val photoId: String? = null)
+internal data class MapPin(val visitId: String?, val photoId: String? = null, val order: Int? = null)
 
 private var kakaoInitialized = false
 
@@ -63,11 +63,13 @@ internal fun TripMapPanel(
     modifier: Modifier,
     initialPoint: LatLng? = null,
     focus: JSONObject? = null,
+    photoPreview: Boolean = false,
+    preferredPhoto: String? = null,
     showZoomControls: Boolean = true,
     onPick: ((LatLng) -> Unit)? = null,
     loadPhoto: (suspend (String) -> Bitmap)? = null,
     onPin: (MapPin) -> Unit = {},
-) = key(map, initialPoint) {
+) = key(map, initialPoint, preferredPhoto) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val sdkReady = remember(context) { initializeKakao(context) }
@@ -80,7 +82,7 @@ internal fun TripMapPanel(
     val stops = remember {
         map.getJSONArray("visits").objects()
             .filter { it.optString("status") != "EXCLUDED" }
-            .map { toLatLng(it) to MapPin(it.getString("id")) }
+            .map { toLatLng(it) to MapPin(it.getString("id"), order = if (it.isNull("visitOrder")) null else it.optInt("visitOrder")) }
     }
     val photos = remember {
         val visits = map.getJSONArray("visits").objects().associateBy { it.getString("id") }
@@ -89,12 +91,20 @@ internal fun TripMapPanel(
             (visit ?: photo.optJSONObject("routeMatch"))?.let {
                 toLatLng(it) to MapPin(visit?.getString("id"), photo.getString("photoId"))
             }
-        }.distinctBy { it.first }
+        }.sortedByDescending { it.second.photoId == preferredPhoto }.distinctBy { it.first }
     }
     val extent = remember { (routes.flatten() + (stops + photos).map { it.first }).distinct() }
     val cameraPadding = with(LocalDensity.current) { 28.dp.roundToPx() }
 
-    if (onPick != null && (!sdkReady || failed)) {
+    val webKey = remember(context) {
+        if (BuildConfig.DEBUG && !sdkReady) runCatching {
+            context.filesDir.resolve("map-js.txt").readText().trim().removePrefix("\uFEFF")
+        }.getOrNull()?.takeIf { it.matches(Regex("[a-zA-Z0-9]{32}")) } else null
+    }
+    if (webKey != null && (extent.isNotEmpty() || onPick != null)) {
+        WebTripMap(webKey, modifier, routes, stops + photos, initialPoint, focus?.let(::toLatLng),
+            showZoomControls, photoPreview, onPick, onPin)
+    } else if (onPick != null && (!sdkReady || failed)) {
         Box(modifier, contentAlignment = Alignment.Center) {
             T("지도를 열 수 없습니다. 연결을 확인해 주세요.", 14, C.Text)
         }
@@ -102,7 +112,12 @@ internal fun TripMapPanel(
         Box(modifier) {
             RoutePlot(map, Modifier.fillMaxSize())
             if (extent.isNotEmpty()) {
-                T("카카오맵 연결 불가 · 경로 도식", 12, C.Muted, modifier = Modifier.padding(8.dp))
+                val reason = when {
+                    !BuildConfig.DEBUG || sdkReady -> "카카오맵 연결 불가   경로 도식"
+                    !context.filesDir.resolve("map-js.txt").isFile -> "웹 지도 v3   현재 사용자에게 JS 키가 없습니다"
+                    else -> "웹 지도 v3   JS 키 파일 읽기 또는 형식 오류"
+                }
+                T(reason, 12, C.Muted, modifier = Modifier.padding(8.dp))
             }
         }
     } else {
@@ -123,7 +138,6 @@ internal fun TripMapPanel(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    // Keep the clickable camera marker if this photo is unavailable.
                 }
             }
         }
@@ -168,7 +182,7 @@ internal fun TripMapPanel(
                     view.post {
                         if (active) {
                             try {
-                                drawTrip(kakaoMap, routes, stops, photos, extent, cameraPadding, labels, initialPoint)
+                                drawTrip(kakaoMap, routes, stops, photos, extent, cameraPadding, labels, initialPoint, photoPreview)
                                 kakaoMap.setOnLabelClickListener { _, _, label ->
                                     val pin = label.tag as? MapPin ?: return@setOnLabelClickListener false
                                     view.post { if (active) onPin(pin) }
@@ -222,6 +236,7 @@ private fun drawTrip(
     cameraPadding: Int,
     labels: MutableMap<String, Label>,
     initialPoint: LatLng?,
+    photoPreview: Boolean,
 ) {
     val lineLayer = checkNotNull(map.routeLineManager?.layer)
     val lineStyle = RouteLineStyles.from(RouteLineStyle.from(7f, Color.rgb(0, 101, 77)))
@@ -234,7 +249,7 @@ private fun drawTrip(
     val covered = photos.mapNotNull { it.second.visitId }.toSet()
     stops.forEachIndexed { index, (point, pin) ->
         if (pin.visitId !in covered) labelLayer.addLabel(
-            LabelOptions.from(point).setStyles(labelManager.addLabelStyles(LabelStyles.from(LabelStyle.from(numberIcon(index+1))))).setTag(pin).setClickable(true)
+            LabelOptions.from(point).setStyles(labelManager.addLabelStyles(LabelStyles.from(LabelStyle.from(numberIcon(pin.order ?: (index + 1)))))).setTag(pin).setClickable(true)
         )
     }
     val isolatedPoints = routes.filter { it.size == 1 }.map { it.first() }
@@ -263,7 +278,7 @@ private fun drawTrip(
 
     val camera = if (initialPoint != null) CameraUpdateFactory.newCenterPosition(initialPoint, 16)
     else if (extent.isEmpty()) return
-    else if (extent.size == 1) CameraUpdateFactory.newCenterPosition(extent.first(), 16)
+    else if (extent.size == 1) CameraUpdateFactory.newCenterPosition(extent.first(), if (photoPreview) 15 else 16)
     else CameraUpdateFactory.fitMapPoints(extent.toTypedArray(), cameraPadding, 17)
     map.moveCamera(camera)
 }
@@ -333,6 +348,6 @@ private fun numberIcon(order: Int): Bitmap {
     paint.textAlign = Paint.Align.CENTER
     paint.textSize = if (order < 100) 22f else 16f
     paint.isFakeBoldText = true
-    canvas.drawText(order.toString(),22f,22f-(paint.ascent()+paint.descent())/2,paint)
+    if (order > 0) canvas.drawText(order.toString(),22f,22f-(paint.ascent()+paint.descent())/2,paint)
     return image
 }

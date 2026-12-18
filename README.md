@@ -1,4 +1,5 @@
 본 프로젝트는 건국대학교 컴퓨터공학부 졸업프로젝트1의 결과물임
+
 # 떠나구리
 
 차량의 실제 주행 경로와 여행 중 찍은 사진을 연결해 여행 리캡을 자동으로 만들어 주는 Pleos Connect 앱입니다.
@@ -7,14 +8,17 @@
 
 | 경로 | 내용 |
 | --- | --- |
-| `trip-recap-mockup/` | 떠나구리 목업 앱 (Kotlin, Jetpack Compose) |
+| `trip-recap-mockup/` | 떠나구리 Android 앱 (Kotlin, Jetpack Compose) |
 | `tteonaguri-scenario-demo.mp4` | 에뮬레이터에서 녹화한 사용자 시나리오 영상 (84초) |
 | `pleos-sample-vehicle-app/` | 참고용 Pleos Vehicle SDK 샘플 앱 |
-| `claude-sessions/` | 개발에 사용한 Claude Code 세션 기록 |
 
 ## 실행 방법
 
-1. Pleos Connect 에뮬레이터를 실행합니다.
+Android Studio에서 `trip-recap-mockup` 폴더를 열고 Gradle JDK를 17 또는 21로 설정합니다. Android SDK 35를 설치하고 `app` 구성을 실행합니다.
+
+카카오 지도를 사용하려면 `trip-recap-mockup/local.properties`에 `KAKAO_NATIVE_APP_KEY=<네이티브 앱 키>`를 추가하고, 카카오 개발자 콘솔에 패키지 `com.triprecap.mockup`과 빌드에 사용한 키 해시를 등록합니다. 키가 없으면 경로 도식으로 표시됩니다. 키와 로컬 설정 파일은 저장소에 포함되지 않습니다.
+
+1. 일반 Android 에뮬레이터 또는 Pleos Connect 에뮬레이터를 실행합니다.
 2. 앱을 빌드해 설치합니다.
 
    ```bash
@@ -28,23 +32,21 @@
    adb shell am start -n com.triprecap.mockup/.MainActivity
    ```
 
-4. 기어를 바꿔 주행 화면과 주차 화면을 전환합니다. Pleos Virtual Console에서 직접 바꾸거나 아래 스크립트를 씁니다.
+4. Pleos Connect에서는 기어를 바꿔 주행 화면과 주차 화면을 전환합니다. Pleos Virtual Console에서 직접 바꾸거나 아래 스크립트를 씁니다.
 
    ```bash
    ./tools/vc.sh gear Drive   # 주행 화면 (기록 상태만 표시)
    ./tools/vc.sh gear Park    # 주차 화면 (지도·캘린더·리캡·캐릭터·게시판)
    ```
 
-Android Studio에서 실행하려면 `trip-recap-mockup` 폴더를 프로젝트로 열고 `app` 구성을 실행하면 됩니다.
+[백엔드 저장소](https://github.com/Graduation-project1-team/travel-guri-server)에서 로컬 서버 실행 방법을 확인할 수 있습니다. 운영 서버의 개인 기록과 사진은 소스 코드에 포함되지 않습니다.
 
 ### 강릉 시연 여행 불러오기
 
-디버그 빌드의 서버 연결 모드에서 주차 후 차량 등록이 끝나면 여행 기록 상단의 **시연 여행 불러오기**를 누릅니다. 기록 중에는 표시되지 않습니다. 이 기능은 현재 설치 계정에 합성 여행 한 건을 비공개로 저장합니다. 계정마다 별도로 실행하며 같은 설치에서 다시 누르면 같은 여행을 엽니다. 중단 시 다시 눌러 누락된 사진을 채울 수 있습니다.
+휴대폰 디버그 모드에서는 강릉 예시 여행을 자동으로 불러옵니다. 사진은 자동으로 올리지 않습니다. 사진 추가 화면에서 QR을 발급해 직접 촬영한 사진을 올릴 수 있습니다.
 
-- 2026년 12월 17일 14시부터 14시 27분까지의 합성 경로입니다. 실제 주행 기록이 아닙니다.
-- GPS 55개를 서버로 보내 안목해변 커피거리, 강문해변, 경포해변에서 각각 4분 30초 정차를 감지합니다. 정차 결과에 이름을 붙이고 여행 종료 후 JPEG 3장을 업로드합니다.
-- 사진 관리에서 강문해변은 GPS만으로, 나머지는 GPS와 촬영 시각으로 연결되는지 확인합니다. 촬영 위치를 보존하려면 원본 JPEG를 선택합니다. 업로드 당시 휴대폰의 현재 위치는 사용하지 않습니다.
-- 스마트폰 QR 실습에는 `trip-recap-mockup/app/src/debug/assets/guri-demo/stop1.jpg` 원본을 파일로 전송해 사용합니다. 사진 관리에서 QR을 새로 발급하고 업로드 후 새로고침합니다. 직접 추가한 사진은 별도 항목으로 남습니다.
+디버그 게시판에는 Figma의 속초, 전주, 남해 예시 글이 표시됩니다. 이 글의 반응과 저장은 기기에만 기록됩니다.
+
 - 공유는 자동으로 실행되지 않습니다. 시연 데이터임을 밝히고 필요한 경우에만 리캡에서 공유합니다.
 
 ### 시연 순서
@@ -79,7 +81,7 @@ cd trip-recap-mockup
 
 | 항목 | 값 |
 | --- | --- |
-| JDK | 17 이상 (JDK 21에서 빌드 확인) |
+| JDK | 17 또는 21 |
 | Gradle / AGP | 8.10.2 / 8.8.2 (Gradle Wrapper 포함) |
 | Kotlin / Compose BOM | 2.0.0 / 2024.04.01 |
 | compileSdk / targetSdk / minSdk | 35 / 35 / 28 |
@@ -92,7 +94,7 @@ cd trip-recap-mockup
 - **권한**: 기어 상태를 읽기 위해 `pleos.car.permission.CAR_DRIVE`를 사용합니다. 매니페스트에 선언되어 있습니다.
 - **`tools/vc.sh`**: macOS/Linux용이며 `adb`, `curl`, `python3`가 필요합니다. `adb forward`로 에뮬레이터의 Virtual Console(8088 포트)에 연결합니다.
 
-기어 신호를 아직 받지 못했거나 값을 알 수 없으면 안전을 위해 주행 화면을 유지합니다. Vehicle SDK를 쓸 수 없는 일반 에뮬레이터에서는 계기판 아래에 기어 P/D 데모 전환 버튼이 나타납니다.
+차량에서는 기어 신호를 확인하기 전까지 주행 화면을 유지합니다. 일반 휴대폰의 디버그 빌드는 주차 상태로 실행됩니다.
 
 ## 개발에 사용한 Pleos Connect 에뮬레이터 버전과 화면 규격
 
@@ -108,12 +110,6 @@ cd trip-recap-mockup
 
 ## APK 파일 위치
 
-GitHub Release에 디버그 APK를 올려 두었습니다.
-
-- Release: https://github.com/travel-guri/travel-guri-android/releases/tag/v0.1.0-mockup
-- 파일: `tteonaguri-v0.1.0-mockup-debug.apk`
-- 설치: `adb install -r tteonaguri-v0.1.0-mockup-debug.apk`
-
 직접 빌드하면 `trip-recap-mockup/app/build/outputs/apk/debug/app-debug.apk`에 만들어집니다.
 
 ```bash
@@ -123,6 +119,6 @@ cd trip-recap-mockup
 
 ### 여행 사진 관리
 
-연동 모드에서 주차 중 여행을 선택하고 **사진 관리 → 사진 추가 · QR 발급**을 누른다. 스마트폰에서 QR을 스캔해 JPEG/PNG를 올린 후 차량에서 **새로고침**을 누른다. QR 재발급 시 이전 링크가 만료된다. 서버의 PHOTO_PUBLIC_ORIGIN에는 스마트폰에서도 열리는 HTTPS 주소가 필요하다.
+연동 모드에서 주차 중 여행을 선택하고 **사진 추가 → 사진 추가용 QR 발급**을 누른다. 스마트폰에서 QR을 스캔해 JPEG/PNG를 올리면 사진 목록이 자동으로 갱신된다. QR 재발급 시 이전 링크가 만료된다. 서버의 PHOTO_PUBLIC_ORIGIN에는 스마트폰에서도 열리는 HTTPS 주소가 필요하다.
 
 여행 종료 후 지도에서 방문 또는 카메라 핀을 누르면 연결 사진을 확인할 수 있다. 사진 관리의 미분류 필터에서 연결되지 않은 사진을 찾고 방문지를 선택하거나 연결을 해제할 수 있다. 차량 인증 정보는 QR에 넣지 않는다.

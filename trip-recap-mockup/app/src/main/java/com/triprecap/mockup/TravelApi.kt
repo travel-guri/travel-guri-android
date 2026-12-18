@@ -55,7 +55,14 @@ internal class TravelApi(private val origin: String, private val installation: I
 
     fun recap(id: String) = request("GET", "/trips/$id/recap") as JSONObject
     fun retryRecap(id: String) = request("POST", "/trips/$id/recap/retry")
-    fun photos(id: String) = request("GET", "/trips/$id/photos") as JSONArray
+    private val retiredPhotoIds by lazy {
+        (0..2).map { UUID.nameUUIDFromBytes("gangneung-v1:$installationId:photo-$it".toByteArray()).toString() }.toSet()
+    }
+
+    fun photos(id: String): JSONArray {
+        val result = request("GET", "/trips/$id/photos") as JSONArray
+        return JSONArray(result.objects().filterNot { it.getString("photoId") in retiredPhotoIds })
+    }
     fun uploadLink(id: String) = request("POST", "/trips/$id/photo-upload-sessions") as JSONObject
     fun matchPhoto(id: String, photo: String, visit: String?) =
         request("PUT", "/trips/$id/photos/$photo/match", JSONObject().put("visitId", visit ?: JSONObject.NULL))

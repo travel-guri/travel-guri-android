@@ -49,14 +49,6 @@ import org.json.JSONObject
 import java.time.LocalDate
 import java.time.YearMonth
 
-/*
- * 03 · 여행 캘린더 (Figma 1:213 및 03.1 ~ 03.6, 가평/양평 리캡 팝업)
- * CalendarBody 좌표 = Figma 프레임 좌표 - (172, 65). 왼쪽 632 = 월간 캘린더, 오른쪽 396 = 선택한 여행.
- */
-
-// ── 여행별 그림 자료 ─────────────────────────────────────────────────────────────
-
-/** 경로 지도(351x168) 안에서 쓰는 좌표. route/outline 은 Figma 벡터의 path 데이터와 그 원점. */
 private class TripArt(
     @DrawableRes val photo: Int,
     @DrawableRes val map: Int,
@@ -104,9 +96,8 @@ private val PinYellow = Color(0xFFFFD066)
 private val FIRST_MONTH: YearMonth = YearMonth.of(2026, 9)
 private val LAST_MONTH: YearMonth = YearMonth.of(2026, 11)
 
-/** 오른쪽 패널에 무엇을 보여 줄지 */
-private const val SEL_DAY = "day"     // 기록 없는 날짜 (03.4)
-private const val SEL_MONTH = "month" // 여행 없는 달 (03.5 / 03.6)
+private const val SEL_DAY = "day"
+private const val SEL_MONTH = "month"
 
 private fun tripsIn(month: YearMonth): List<Trip> =
     TRIPS.filter { t -> t.days.any { YearMonth.from(it) == month } }
@@ -120,9 +111,7 @@ private fun defaultSelection(month: YearMonth): String {
     }
 }
 
-private fun Trip.stats(): String = "$km km · $duration · 사진 ${photos}장"
-
-// ── 본문 ────────────────────────────────────────────────────────────────────────
+private fun Trip.stats(): String = "$km km   $duration   사진 ${photos}장"
 
 @Composable
 fun BoxScope.CalendarBody(state: AppState) {
@@ -133,7 +122,6 @@ fun BoxScope.CalendarBody(state: AppState) {
     val canNext = month < LAST_MONTH
     val monthTrips = tripsIn(month)
 
-    // 월간 캘린더 머리말
     NavButton("‹", 22, canPrev) {
         month = month.minusMonths(1); selection = defaultSelection(month)
     }
@@ -147,14 +135,12 @@ fun BoxScope.CalendarBody(state: AppState) {
         12, C.Muted, modifier = Modifier.at(404, 27),
     )
 
-    // 요일
     listOf("일", "월", "화", "수", "목", "금", "토").forEachIndexed { i, d ->
-        Box(Modifier.at(22 + i * 85, 71, 79, 27), contentAlignment = Alignment.Center) {
+        Box(Modifier.at(22 + i * 85, 71, 81, 27), contentAlignment = Alignment.Center) {
             T(d, 14, C.Muted, bold = true)
         }
     }
 
-    // 날짜 그리드: 칸 79x60, 가로 간격 6, 세로 간격 7
     val lead = month.atDay(1).dayOfWeek.value % 7 // 일요일 = 0
     for (day in 1..month.lengthOfMonth()) {
         val date: LocalDate = month.atDay(day)
@@ -164,17 +150,16 @@ fun BoxScope.CalendarBody(state: AppState) {
         val trip = TRIPS.firstOrNull { date in it.days }
         if (trip == null) {
             Box(
-                Modifier.at(x, y, 79, 60).clip(RoundedCornerShape(8.dp)).background(C.Card)
+                Modifier.at(x, y, 81, 63).clip(RoundedCornerShape(8.dp)).background(C.Card)
                     .tap { selection = SEL_DAY },
             ) { T("$day", 14, bold = true, modifier = Modifier.at(9, 6)) }
         } else {
-            TripDay(day, trip, selected = selection == trip.id, modifier = Modifier.at(x, y, 79, 60)) {
+            TripDay(day, trip, selected = selection == trip.id, modifier = Modifier.at(x, y, 81, 63)) {
                 selection = trip.id
             }
         }
     }
 
-    // 선택한 여행 (프레임 x 804 → 본문 x 632)
     val selectedTrip = TRIPS.firstOrNull { it.id == selection }
     when {
         selectedTrip != null -> TripPanel(state, selectedTrip)
@@ -193,7 +178,6 @@ fun BoxScope.CalendarBody(state: AppState) {
     }
 }
 
-/** ‹ › 버튼 (36x36, 카드색). 더 갈 달이 없으면 흐리게 하고 눌리지 않는다. */
 @Composable
 private fun BoxScope.NavButton(label: String, x: Int, enabled: Boolean, onClick: () -> Unit) {
     Box(
@@ -204,7 +188,6 @@ private fun BoxScope.NavButton(label: String, x: Int, enabled: Boolean, onClick:
     ) { T(label, 14, bold = true) }
 }
 
-/** 여행이 있는 날짜 칸: 사진 + 어두운 그라데이션 + 날짜/지역 이름. 선택되면 초록 테두리 3. */
 @Composable
 private fun TripDay(day: Int, trip: Trip, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val art = ART[trip.id]
@@ -220,7 +203,6 @@ private fun TripDay(day: Int, trip: Trip, selected: Boolean, modifier: Modifier,
             ),
         )
         if (selected) Box(Modifier.fillMaxSize().border(3.dp, C.Green, shape))
-        // 테두리가 있으면 안쪽 내용이 테두리 두께만큼 밀린다 (Figma 와 동일)
         val inset = if (selected) 3 else 0
         ShadowText("$day", 14, Color.White, bold = true, modifier = Modifier.at(9 + inset, 6 + inset))
         ShadowText(
@@ -230,7 +212,6 @@ private fun TripDay(day: Int, trip: Trip, selected: Boolean, modifier: Modifier,
     }
 }
 
-/** 사진 위 글자: 그림자 0 1 3 rgba(0,0,0,0.7) */
 @Composable
 private fun ShadowText(text: String, size: Int, color: Color, bold: Boolean, modifier: Modifier) {
     val px = with(LocalDensity.current) { 1.dp.toPx() }
@@ -250,8 +231,6 @@ private fun ShadowText(text: String, size: Int, color: Color, bold: Boolean, mod
     )
 }
 
-// ── 오른쪽 패널 ──────────────────────────────────────────────────────────────────
-
 @Composable
 private fun BoxScope.TripPanel(state: AppState, trip: Trip) {
     Box(Modifier.at(632, 0, 1, 495).background(C.Line))
@@ -268,7 +247,6 @@ private fun BoxScope.TripPanel(state: AppState, trip: Trip) {
     }
 }
 
-/** 경로 지도 351x168: 실제 지도 + 주행 경로 + 방문 핀 */
 @Composable
 private fun RouteMap(trip: Trip, modifier: Modifier) {
     val art = ART[trip.id]
@@ -289,7 +267,6 @@ private fun MapPins(pins: List<Pair<Int, Int>>) {
     pins.forEach { (x, y) -> Box(Modifier.at(x, y, 12, 12).clip(CircleShape).background(PinYellow)) }
 }
 
-/** Figma 벡터 path 를 그대로 그린다. (x, y) 는 path 좌표계 원점의 지도 안 위치, 단위는 Figma px. */
 @Composable
 private fun RoutePath(data: String, x: Float, y: Float, color: Color, width: Float) {
     val path = remember(data) { PathParser().parsePathString(data).toPath() }
@@ -301,12 +278,10 @@ private fun RoutePath(data: String, x: Float, y: Float, color: Color, width: Flo
     }
 }
 
-/** 03.4 기록 없는 날짜 / 03.5 · 03.6 여행 없는 달: 제목 + 설명 + 떠나구리와 말풍선 */
 @Composable
 private fun BoxScope.EmptyPanel(title: String, subtitle: String, bubble: String, caption: String) {
     T(title, 24, bold = true, modifier = Modifier.at(654, 22))
     T(subtitle, 13, C.Muted, modifier = Modifier.at(654, 65))
-    // "빈 화면 · 떠나구리": 패널 x 204 를 중심으로 가운데 정렬된 세로 묶음
     Column(
         Modifier.at(644, 207, 384, 220),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -321,9 +296,6 @@ private fun BoxScope.EmptyPanel(title: String, subtitle: String, bubble: String,
     }
 }
 
-// ── 팝업 ────────────────────────────────────────────────────────────────────────
-
-/** 03 · 가평 주말 드라이브 리캡 / 03 · 양평 당일치기 리캡 (카드 453,138 466x284) */
 @Composable
 fun BoxScope.CalendarDialogs(state: AppState) {
     val dialog = state.dialog as? Dialog.CalendarTrip ?: return
@@ -382,9 +354,8 @@ internal fun BoxScope.ConnectedCalendar(trips: ConnectedTrips, date: LocalDate, 
         NavButton("‹", 22, true) { change(date.minusMonths(1)) }
         T("${month.year}년 ${month.monthValue}월", 24, bold = true, modifier = Modifier.at(70, 19))
         NavButton("›", 220, true) { change(date.plusMonths(1)) }
-        Btn("여행 기록", Modifier.at(864, 18, 140, 40), BtnKind.SELECTION) { open(Tab.MAP) }
         "일월화수목금토".forEachIndexed { i, label ->
-            Box(Modifier.at(22 + i * 85, 71, 79, 27), contentAlignment = Alignment.Center) {
+            Box(Modifier.at(22 + i * 85, 71, 81, 27), contentAlignment = Alignment.Center) {
                 T(label.toString(), 14, C.Muted, bold = true)
             }
         }
@@ -396,7 +367,7 @@ internal fun BoxScope.ConnectedCalendar(trips: ConnectedTrips, date: LocalDate, 
             val selected = date.dayOfMonth == day
             val shape = RoundedCornerShape(8.dp)
             val outline = if (selected) Modifier.border(1.5.dp, C.Green, shape) else Modifier
-            Box(Modifier.at(22 + cell % 7 * 85, 97 + cell / 7 * rowHeight, 79, rowHeight - 6)
+            Box(Modifier.at(22 + cell % 7 * 85, 97 + cell / 7 * rowHeight, 81, rowHeight - 4)
                 .clip(shape).background(C.Card).then(outline).tap { change(month.atDay(day)) }) {
                 val extra = days?.get(day).orEmpty().size - 2
                 if (extra > 0) T("+$extra",12,C.Green,modifier=Modifier.at(7,6))
@@ -425,11 +396,10 @@ internal fun BoxScope.ConnectedCalendar(trips: ConnectedTrips, date: LocalDate, 
                     }
                     Column(Modifier.background(C.Card, RoundedCornerShape(14.dp)).padding(12.dp),
                         verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                        T(trip.calendarTitle(),20,bold=true)
+                        T(trip.displayTitle(),20,bold=true)
                         T("${localTime(trip.getString("startedAt"))} – ${localTime(trip.optString("endedAt"))}",13,C.Muted)
                         preview?.let { map ->
                             val visits = map.getJSONArray("visits").objects().sortedBy { it.optInt("visitOrder") }
-                            // Leave room for both endpoint markers at the SDK's widest zoom.
                             val latitudes = visits.map { it.getDouble("latitude") }
                             val wide = latitudes.isNotEmpty() && latitudes.max() - latitudes.min() > 2.0
                             val scale = if (wide) 0.62f else 1f
@@ -447,7 +417,7 @@ internal fun BoxScope.ConnectedCalendar(trips: ConnectedTrips, date: LocalDate, 
                                 T(route, 14, bold = true, maxLines = 2)
                             }
                         }
-                        T("${distanceText(trip.optLong("totalDistanceM"))} · ${durationText(trip.optLong("drivingDurationSec"))}${preview?.optJSONArray("photos")?.let { " · 사진 ${it.length()}장" }.orEmpty()}",15,C.Green)
+                        T("${distanceText(trip.optLong("totalDistanceM"))}   ${durationText(trip.optLong("drivingDurationSec"))}${preview?.optJSONArray("photos")?.let { "   사진 ${it.length()}장" }.orEmpty()}",15,C.Green)
                         androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Btn("지도에서 보기", Modifier.size(156.dp,44.dp), BtnKind.SELECTION) { trips.openTrip(id) { open(Tab.MAP) } }
                             if (trip.optString("status")=="COMPLETED") Btn("리캡 보기", Modifier.size(156.dp,44.dp)) { trips.openTrip(id) { open(Tab.RECAP) } }
@@ -459,8 +429,6 @@ internal fun BoxScope.ConnectedCalendar(trips: ConnectedTrips, date: LocalDate, 
     }
 }
 
-
-// Reserve the same row across every occupied day of a week.
 @Composable
 private fun BoxScope.TripBars(days: Map<Int, List<JSONObject>>, lead: Int, weeks: Int, rowHeight: Int) {
     for (week in 0 until weeks) {
@@ -479,17 +447,17 @@ private fun BoxScope.TripBars(days: Map<Int, List<JSONObject>>, lead: Int, weeks
             val left = if (days[first - 1]?.contains(trip) == true) 0.dp else 8.dp
             val right = if (days[first + 7]?.contains(trip) == true) 0.dp else 8.dp
             val shape = RoundedCornerShape(left, right, right, left)
-            val title = trip.calendarTitle()
+            val title = trip.displayTitle()
             val compact = start == end && title.length > 6
             val height = if (singleLane) 20 else 15
             val top = if (singleLane) (rowHeight * 0.40f).toInt() else 24
             val inset = if (compact) 4 else 6
             Box(Modifier.at(22 + start * 85 + inset, 97 + week * rowHeight + top + lane * 16,
-                79 + (end - start) * 85 - 2 * inset, height)
+                81 + (end - start) * 85 - 2 * inset, height)
                 .background(Color(0xFF37413E), shape)
                 .padding(horizontal = if (compact) 1.dp else 5.dp),
                 contentAlignment = Alignment.CenterStart) {
-                Text(title, color = Color(0xFFD3DCD8), fontSize = if (compact) 10.5.sp else 12.sp,
+                Text(title.withoutMiddleDots(), color = Color(0xFFD3DCD8), fontSize = if (compact) 10.5.sp else 12.sp,
                     fontWeight = FontWeight.Medium, lineHeight = 14.sp, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
@@ -497,7 +465,7 @@ private fun BoxScope.TripBars(days: Map<Int, List<JSONObject>>, lead: Int, weeks
     }
 }
 
-private fun JSONObject.calendarTitle(): String {
+internal fun JSONObject.displayTitle(): String {
     val title = getString("title")
-    return title.removePrefix("[시연]").trimStart().ifBlank { title }
+    return title.trimStart().removePrefix("[시연]").trimStart().ifBlank { "여행" }
 }

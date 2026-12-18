@@ -32,26 +32,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-/*
- * 05 · 캐릭터 (떠나구리 꾸미기) / 05.1 · 새 아이템 획득 / 05.2 · 여행 기념품 도감
- *
- * 떠나구리 전신은 Figma 와 똑같이 "전신 기본" 위에 아이템 레이어를 0,0 에 겹쳐서 만든다.
- * 옷·신발·액세서리는 전신(102x148) 좌표, 모자와 스카프는 머리(102x99) 좌표를 쓴다.
- */
-
-// ───────────────────────── 데이터 ─────────────────────────
-
 private enum class ItemKind { OWNED, BUY, LOCKED }
 
 private data class Item(
     val name: String,
     @DrawableRes val res: Int,
-    /** 장착하지 않았을 때의 상태 줄 */
     val status: String,
     val kind: ItemKind = ItemKind.OWNED,
-    /** OWNED 일 때 상태 점 색 */
     val dot: Color = C.Muted,
-    /** true 면 머리(102x99) 좌표 레이어, false 면 전신(102x148) 좌표 레이어 */
     val head: Boolean = false,
     val isNew: Boolean = false,
 )
@@ -103,22 +91,19 @@ private data class Souvenir(
 )
 
 private val SOUVENIRS = listOf(
-    Souvenir("강원 · 강릉", "강릉 커피잔", "10월 24일 획득", "안목 커피거리 10% 쿠폰", findItem("액세서리", "강릉 커피잔"), unlocked = true),
-    Souvenir("경기 · 가평", "가평 단풍잎 브로치", "10월 3일 획득", "자라섬 캠핑장 제휴", findItem("액세서리", "가평 단풍잎 브로치"), unlocked = true),
-    Souvenir("경기 · 양평", "양평 연잎 우산", "10월 11일 획득", null, findItem("액세서리", "양평 연잎 우산"), unlocked = true),
-    Souvenir("강원 · 속초", "속초 오징어 인형", "속초에 처음 가면 열려요", "게시판 인기 코스 있음 ›", findItem("액세서리", "속초 오징어 인형")),
-    Souvenir("전북 · 전주", "전주 한복 저고리", "전주에 처음 가면 열려요", "게시판 인기 코스 있음 ›", findItem("옷", "전주 한복 저고리")),
-    Souvenir("경남 · 남해", "남해 독일 모자", "남해에 처음 가면 열려요", "게시판 인기 코스 있음 ›", findItem("모자", "남해 독일 모자")),
+    Souvenir("강원 강릉", "강릉 커피잔", "10월 24일 획득", "안목 커피거리 10% 쿠폰", findItem("액세서리", "강릉 커피잔"), unlocked = true),
+    Souvenir("경기 가평", "가평 단풍잎 브로치", "10월 3일 획득", "자라섬 캠핑장 제휴", findItem("액세서리", "가평 단풍잎 브로치"), unlocked = true),
+    Souvenir("경기 양평", "양평 연잎 우산", "10월 11일 획득", null, findItem("액세서리", "양평 연잎 우산"), unlocked = true),
+    Souvenir("강원 속초", "속초 오징어 인형", "속초에 처음 가면 열려요", "게시판 인기 코스 있음 ›", findItem("액세서리", "속초 오징어 인형")),
+    Souvenir("전북 전주", "전주 한복 저고리", "전주에 처음 가면 열려요", "게시판 인기 코스 있음 ›", findItem("옷", "전주 한복 저고리")),
+    Souvenir("경남 남해", "남해 독일 모자", "남해에 처음 가면 열려요", "게시판 인기 코스 있음 ›", findItem("모자", "남해 독일 모자")),
     Souvenir("부산", "???", "부산에 처음 가면 열려요"),
-    Souvenir("경북 · 경주", "???", "경주에 처음 가면 열려요"),
+    Souvenir("경북 경주", "???", "경주에 처음 가면 열려요"),
 )
 
 private val GreenTint = Color(0x2442CF83)   // 초록 14%
 private val SlotBg = Color(0xBF0F1412)      // rgba(15,20,18,0.75)
 
-// ───────────────────────── 공통 조각 ─────────────────────────
-
-/** 전신 떠나구리 + 아이템 레이어. modifier 로 102:148 비율의 크기를 정해 준다. */
 @Composable
 private fun Guri(modifier: Modifier, vararg layers: Item?) {
     Box(modifier) {
@@ -138,9 +123,6 @@ private fun Guri(modifier: Modifier, vararg layers: Item?) {
 @Composable
 private fun Dot(color: Color) = Box(Modifier.size(7.dp).background(color, CircleShape))
 
-// ───────────────────────── 05 · 캐릭터 본문 ─────────────────────────
-
-/** 1028x495 영역 (프레임 좌표에서 172, 65 를 뺀 좌표) */
 @Composable
 fun BoxScope.CharacterBody(state: AppState) = CharacterContent(state, null)
 
@@ -180,7 +162,7 @@ internal fun BoxScope.LiveCharacter(trips: ConnectedTrips, board: () -> Unit) {
 private fun BoxScope.CharacterContent(state: AppState, live: Wardrobe?) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val dex = if (live == null) SOUVENIRS else SOUVENIRS.map { s ->
-        val region = s.region.substringAfterLast(" · ")
+        val region = s.region.substringAfterLast(" ")
         val owned = region in live.regions
         s.copy(name=if (owned && s.item==null) "$region 방문 배지" else s.name, unlocked=owned, status=if (owned) "첫 방문 기념품" else "$region 방문 시 획득",chip=if (owned) null else "게시판 보기 ›")
     }
@@ -204,7 +186,7 @@ private fun BoxScope.CharacterContent(state: AppState, live: Wardrobe?) {
                 verticalArrangement=Arrangement.spacedBy(10.dp), horizontalAlignment=Alignment.CenterHorizontally) {
                 T("새 기념품을 얻었구리!",22,C.Green,true)
                 Guri(Modifier.size(82.dp,118.dp),first.item)
-                T(dex.filter { it.region in gains }.joinToString(" · ") {
+                T(dex.filter { it.region in gains }.joinToString(", ") {
                     "${it.region}   ${it.item?.name ?: "방문 배지"}"
                 },15)
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -226,7 +208,7 @@ private fun BoxScope.CharacterContent(state: AppState, live: Wardrobe?) {
         val cost = offer.status.filter { it.isDigit() }.toInt()
         androidx.compose.ui.window.Dialog(onDismissRequest={purchase=null}) {
             Column(Modifier.background(C.Card,RoundedCornerShape(16.dp)).padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                T("${offer.name} · 도토리 ${cost}개",20,bold=true)
+                T("${offer.name}   도토리 ${cost}개",20,bold=true)
                 Btn("구매하기",Modifier.size(210.dp,44.dp)) {
                     if (live != null && balance >= cost) {
                         balance -= cost
@@ -240,7 +222,6 @@ private fun BoxScope.CharacterContent(state: AppState, live: Wardrobe?) {
         }
     }
 
-
     if (showDex) {
         SouvenirDex(state,dex) { showDex = false }
         return
@@ -248,7 +229,6 @@ private fun BoxScope.CharacterContent(state: AppState, live: Wardrobe?) {
 
     PreviewCard(state, category,km) { category = it }
 
-    // ── 꾸미기 패널 (프레임 613,84 → 441,19 · 폭 564) ──
     T("떠나구리 꾸미기", 24, bold = true, modifier = Modifier.at(441, 20))
     Box(Modifier.at(441, 19, 564, 31), contentAlignment = Alignment.CenterEnd) {
         Row(
@@ -306,21 +286,18 @@ private fun BoxScope.CharacterContent(state: AppState, live: Wardrobe?) {
     }
 }
 
-/** 왼쪽 미리보기 카드 (프레임 193,86 → 21,21 · 400x452) */
 @Composable
 private fun BoxScope.PreviewCard(state: AppState, category: String, km: Int, onCategory: (String) -> Unit) {
     Box(
         Modifier.at(21, 21, 400, 452).clip(RoundedCornerShape(20.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF213329), Color(0xFF141C1A)))),
     ) {
-        // 빛 · 바닥 그림자
         Box(
             Modifier.at(-10, 10, 300, 300)
                 .background(Brush.radialGradient(listOf(Color(0x3842CF82), Color(0x0042CF82))), CircleShape),
         )
         Box(Modifier.at(64, 284, 140, 18).background(Color(0x59000000), CircleShape))
 
-        // 꾸민 떠나구리 (전신): 전신 → 모자 → 옷 → 신발 → 액세서리
         Guri(
             Modifier.at(51.85f, 46, 172.3f, 250),
             findItem("모자", state.equipped["모자"]),
@@ -329,7 +306,6 @@ private fun BoxScope.PreviewCard(state: AppState, category: String, km: Int, onC
             findItem("액세서리", state.equipped["액세서리"]),
         )
 
-        // 착용 중
         Column(Modifier.at(248, 70), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CATEGORIES.forEach { c ->
                 val on = c == category
@@ -347,7 +323,6 @@ private fun BoxScope.PreviewCard(state: AppState, category: String, km: Int, onC
             }
         }
 
-        // 이름과 레벨
         Row(
             Modifier.at(24, 333, 352, 29),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
@@ -366,7 +341,6 @@ private fun BoxScope.PreviewCard(state: AppState, category: String, km: Int, onC
     }
 }
 
-/** 꾸미기/아이템 카드 (176x155) */
 @Composable
 private fun BoxScope.ItemCard(x: Int, y: Int, item: Item, equipped: Boolean, onClick: () -> Unit) {
     val locked = item.kind == ItemKind.LOCKED
@@ -405,8 +379,6 @@ private fun BoxScope.ItemCard(x: Int, y: Int, item: Item, equipped: Boolean, onC
     }
 }
 
-// ───────────────────────── 05.2 · 여행 기념품 도감 ─────────────────────────
-
 @Composable
 private fun BoxScope.SouvenirDex(state: AppState, dex: List<Souvenir>, onBack: () -> Unit) {
     Row(
@@ -424,7 +396,7 @@ private fun BoxScope.SouvenirDex(state: AppState, dex: List<Souvenir>, onBack: (
         ) { T("${dex.count { it.unlocked }} / 8 지역", 14, C.Green, bold = true, maxLines = 1) }
     }
     T(
-        "처음 가 본 지역에서 기념품을 얻어요 · 지역 중심 15km 이내 방문 기준", 13, C.Muted, maxLines = 1,
+        "처음 가 본 지역에서 기념품을 얻어요 (지역 중심 15km 이내)", 13, C.Muted, maxLines = 1,
         modifier = Modifier.at(23, 65),
     )
 
@@ -465,9 +437,6 @@ private fun BoxScope.SouvenirCard(x: Int, y: Int, s: Souvenir, onPopularCourse: 
     }
 }
 
-// ───────────────────────── 05.1 · 새 아이템 획득 ─────────────────────────
-
-/** 1200x560 프레임 좌표. state.dialog == Dialog.NewItem 일 때만 그린다. */
 @Composable
 fun BoxScope.CharacterDialogs(state: AppState) {
     if (state.dialog != Dialog.NewItem) return
@@ -476,7 +445,6 @@ fun BoxScope.CharacterDialogs(state: AppState) {
     val coffee = findItem("액세서리", "강릉 커피잔")
     val cardShape = RoundedCornerShape(20.dp)
 
-    // 모달 배경 (계기판 제외)
     Box(Modifier.at(172, 0, 1028, 560).background(Color(0xB80B100E)).tap {})
 
     Box(
@@ -487,7 +455,6 @@ fun BoxScope.CharacterDialogs(state: AppState) {
             .border(1.dp, Color(0x14FFFFFF), cardShape)
             .tap {},
     ) {
-        // 새 아이템 착용 미리보기
         Guri(
             Modifier.at(217.27f, 25, 85.46f, 124),
             findItem("모자", "탐험 모자"), raincoat, findItem("신발", "운동화"), coffee,
@@ -496,7 +463,6 @@ fun BoxScope.CharacterDialogs(state: AppState) {
             T("새 아이템을 얻었구리!", 24, bold = true, maxLines = 1)
         }
 
-        // 획득 목록 · 노란 우비
         Box(Modifier.at(25, 202, 470, 68).clip(RoundedCornerShape(14.dp)).background(C.Card)) {
             Box(Modifier.at(12, 10, 48, 48).clip(RoundedCornerShape(10.dp)).background(C.Base)) {
                 Guri(Modifier.at(8.15f, 1, 31.7f, 46), raincoat)
@@ -508,11 +474,10 @@ fun BoxScope.CharacterDialogs(state: AppState) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Dot(C.Blue)
-                T("비 오는 영동고속도로 · 와이퍼 23분 작동", 12, C.Muted, maxLines = 1)
+                T("비 오는 영동고속도로   와이퍼 23분 작동", 12, C.Muted, maxLines = 1)
             }
         }
 
-        // 획득 목록 · 강릉 커피잔 (지역 기념품)
         Box(Modifier.at(25, 278, 470, 81).clip(RoundedCornerShape(14.dp)).background(C.Card)) {
             Box(Modifier.at(12, 16.5f, 48, 48).clip(RoundedCornerShape(10.dp)).background(C.Base)) {
                 Guri(Modifier.at(8.15f, 1, 31.7f, 46), coffee)
@@ -524,20 +489,19 @@ fun BoxScope.CharacterDialogs(state: AppState) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Dot(C.Yellow)
-                T("강릉 첫 방문 · 기념품 도감 3/8", 12, C.Muted, maxLines = 1)
+                T("강릉 첫 방문   기념품 도감 3/8", 12, C.Muted, maxLines = 1)
             }
             val chipShape = RoundedCornerShape(8.dp)
             Box(
                 Modifier.at(84, 49).clip(chipShape).background(GreenTint).border(1.dp, C.Green, chipShape)
                     .padding(horizontal = 8.dp, vertical = 3.dp),
-            ) { T("제휴 쿠폰 · 안목 커피거리 음료 10% 할인", 12, C.Green, maxLines = 1) }
+            ) { T("제휴 쿠폰   안목 커피거리 음료 10% 할인", 12, C.Green, maxLines = 1) }
         }
 
-        // 도토리 적립
         Box(Modifier.at(0, 371, 520, 17), contentAlignment = Alignment.Center) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Img(R.drawable.char_icon_acorn, Modifier.size(16.dp))
-                T("도토리 +238개 · 이번 여행 238 km", 14, bold = true, maxLines = 1)
+                T("도토리 +238개   이번 여행 238 km", 14, bold = true, maxLines = 1)
             }
         }
 

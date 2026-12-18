@@ -8,23 +8,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import java.time.Instant
-import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 private const val PAGE_SIZE = 3
-private val publicationTime = DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm").withZone(calendarZone)
-
-internal fun JSONObject.timestamp() = publicationTime.format(Instant.parse(getString("publishedAt")))
 internal fun JSONObject.stats(): String {
     val seconds = getLong("drivingDurationSec")
-    return "${distanceText(getLong("distanceM"))}  ·  주행 ${durationText(seconds)}"
+    return "${distanceText(getLong("distanceM"))}   주행 ${durationText(seconds)}"
 }
 
 @Composable
-internal fun ShareRecap(trips: ConnectedTrips, id: String, revision: Long, opened: (String) -> Unit) {
+internal fun BoxScope.ShareRecap(trips: ConnectedTrips, id: String, revision: Long, opened: (String) -> Unit) {
     var confirm by remember(revision) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember(revision) { mutableStateOf("") }
@@ -38,9 +33,9 @@ internal fun ShareRecap(trips: ConnectedTrips, id: String, revision: Long, opene
     }
     var places by remember(revision) { mutableStateOf(setOf<String>()) }
     var pictures by remember(revision) { mutableStateOf(setOf<String>()) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (message.isNotEmpty()) T(message, 14, C.Green)
-        if (!confirm) Btn(if (busy) "공유 중…" else "게시판에 공유", Modifier.size(200.dp, 44.dp)) {
+    Box(Modifier.at(400, 14, 422, 50)) {
+        if (message.isNotEmpty()) T(message, 13, C.Muted, modifier = Modifier.width(236.dp), maxLines = 3)
+        if (!confirm) Btn(if (busy) "공유 중…" else "게시판에 공유", Modifier.at(252, 0, 170, 42)) {
             if (!busy && available != null) confirm = true else message = "공개 범위를 확인할 수 없어요. 새로고침해 주세요."
         }
         if (confirm) androidx.compose.ui.window.Dialog(
@@ -63,14 +58,14 @@ internal fun ShareRecap(trips: ConnectedTrips, id: String, revision: Long, opene
                     T("리캡을 공유할까요?", 20, bold = true)
                     if (available == true) {
                         val both = places == allVisits && pictures == allPhotos
-                        Btn(if (both) "방문지·사진 전체 해제" else "방문지·사진 전체 선택",
+                        Btn(if (both) "방문지와 사진 전체 해제" else "방문지와 사진 전체 선택",
                             Modifier.size(184.dp, 36.dp), BtnKind.SELECTION) {
                             places = if (both) emptySet() else allVisits
                             pictures = if (both) emptySet() else allPhotos
                         }
                     }
                 }
-                T("제목·요약·거리·주행 시간·게시 시각과 선택한 방문지 이름·좌표 및 사진을 모든 등록 기기에 공개해요. 기존 글은 교체됩니다.", 13, C.Muted)
+                T("제목, 요약, 거리, 주행 시간, 게시 시각과 선택한 방문지 이름과 좌표 및 사진을 모든 등록 기기에 공개해요. 기존 글은 교체됩니다.", 13, C.Muted)
                 if (available == true) {
                     Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -108,7 +103,7 @@ internal fun ShareRecap(trips: ConnectedTrips, id: String, revision: Long, opene
                             Modifier.size(158.dp,38.dp), if (shareTrack) BtnKind.GREEN else BtnKind.DARK) {
                             shareTrack = !shareTrack
                         }
-                        T("별도 동의 시 출발·도착지와 선택하지 않은 장소를 지나는 구간까지 전체 GPS 경로가 공개돼요.",
+                        T("별도 동의 시 출발지와 도착지와 선택하지 않은 장소를 지나는 구간까지 전체 GPS 경로가 공개돼요.",
                             12, C.Muted, modifier = Modifier.weight(1f).padding(start = 10.dp))
                     }
                 }
@@ -124,11 +119,11 @@ internal fun ShareRecap(trips: ConnectedTrips, id: String, revision: Long, opene
                                 .put("visits", org.json.JSONArray(places)).put("photos", org.json.JSONArray(pictures))
                                 .put("shareTrack", shareTrack)
                             opened(trips.share(id, revision, selection).getString("postId"))
-                            "공유 완료 · 게시판의 내 글에서 해제할 수 있어요."
+                            "공유했습니다. 게시글 상세 화면에서 해제할 수 있어요."
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            if ((e as? TravelApiError)?.status in listOf(404,405)) "장소·사진 공유에는 서버 업데이트가 필요해요." else if ((e as? TravelApiError)?.status == 409) "기록이 변경됐어요. 새로고침 후 다시 확인해 주세요."
+                            if ((e as? TravelApiError)?.status in listOf(404,405)) "장소와 사진 공유에는 서버 업데이트가 필요해요." else if ((e as? TravelApiError)?.status == 409) "기록이 변경됐어요. 새로고침 후 다시 확인해 주세요."
                             else "공유 결과를 확인하지 못했어요. 게시판을 확인해 주세요."
                         } finally {
                             busy = false
@@ -215,6 +210,7 @@ private fun BoardDetail(trips: ConnectedTrips, post: JSONObject, removed: () -> 
     var error by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val course = rememberCourse(trips, post)
+    var selectedStop by remember(post) { mutableStateOf<Int?>(null) }
     val candidate = if (post.getBoolean("mine")) trips.trips.singleOrNull {
         it.optString("title") == post.optString("title") && it.optLong("totalDistanceM") == post.optLong("distanceM") &&
             it.optLong("drivingDurationSec") == post.optLong("drivingDurationSec")
@@ -225,25 +221,49 @@ private fun BoardDetail(trips: ConnectedTrips, post: JSONObject, removed: () -> 
     val privateMap = personal
     if (privateMap != null && candidate != null) {
         TripMapPanel(privateMap, Modifier.at(24,68,452,404),loadPhoto={ trips.photo(candidate.getString("id"),it) })
-    } else CourseMedia(trips, post, course, Modifier.at(24, 68, 452, 404))
+    } else CourseMedia(trips, post, course, Modifier.at(24, 68, 452, 404), selectedStop = selectedStop)
     LazyColumn(Modifier.at(476, 68, 528, 404).background(C.Card, RoundedCornerShape(16.dp)).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { T(post.getString("title"), 24, bold = true) }
-        item { T("${course?.optString("author") ?: "여행자"}   ·   ${post.timestamp()}", 14, C.Muted) }
-        item { TripStats(post.getLong("distanceM"), post.getLong("drivingDurationSec"), course?.getJSONArray("stops")?.length()) }
-        item { T(post.getString("summary"), 15) }
+        verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                T(post.displayTitle(), 22, bold = true, modifier = Modifier.weight(1f), maxLines = 1)
+                if (selectedStop != null && personal == null) Btn("전체 보기", Modifier.size(94.dp, 34.dp),
+                    BtnKind.SELECTION) { selectedStop = null }
+            }
+        }
+        item { TripStats(post.getLong("distanceM"), post.getLong("drivingDurationSec"), samplePost(post)?.places?.size ?: course?.getJSONArray("stops")?.length()) }
+        item { T(post.getString("summary"), 14) }
         if (course != null && course.has("track")) item {
             val shared = course.getJSONArray("track").length() > 0
             T(if (shared) "기록된 주행 경로 공개" else "주행 경로 비공개", 13, C.Muted)
         }
         if (course != null) {
             val stops = course.getJSONArray("stops").objects()
-            items(stops.size) { i -> T("${i+1}    ${stops[i].getString("name")}", 16, bold = true) }
+            if (stops.isNotEmpty()) item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    stops.forEachIndexed { i, stop ->
+                        val active = selectedStop == i && personal == null
+                        Row(
+                            Modifier.fillMaxWidth().height(40.dp)
+                                .background(if (active) C.Selection else C.Base, RoundedCornerShape(10.dp))
+                                .tap {
+                                    personal = null
+                                    selectedStop = if (active) null else i
+                                }.padding(horizontal = 14.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            T("${i + 1}", 16, C.Green, true, Modifier.width(28.dp))
+                            T(stop.getString("name"), 15, bold = true, modifier = Modifier.weight(1f), maxLines = 1)
+                            val count = stop.optJSONArray("images")?.length() ?: 0
+                            T(if (count == 0) "사진 없음" else "사진 ${count}장", 13, if (active) C.Green else C.Muted)
+                        }
+                    }
+                }
+            }
             item { CourseActions(trips, post.getString("postId"), course) }
         }
         if (candidate != null) item {
             Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                T("제목·거리·시간이 일치하는 내 여행   ·   ${localTime(candidate.getString("startedAt"))}",13,C.Muted)
                 Btn(when {
                     loading -> "지도를 여는 중…"
                     privateMap == null -> "내 기기에서만 지도와 사진 보기"

@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-/** 여행별 지도 그림 (Figma "경로 지도" 683x495 좌표) */
 private class TripMap(
     val image: Int,
     val route: Route,
@@ -51,14 +50,13 @@ private val MAPS = mapOf(
     ),
 )
 
-/** Figma 경로 벡터를 그대로 그린다. 부모 Box 의 왼쪽 위가 지도 프레임 원점. */
 @Composable
 fun RouteLine(route: Route, modifier: Modifier = Modifier, outline: Color? = null, outlineWidth: Float = 9f) {
     val path = remember(route) { PathParser().parsePathString(route.d).toPath() }
     Canvas(modifier.fillMaxSize()) {
         val cap = if (route.round) StrokeCap.Round else StrokeCap.Butt
         val join = if (route.round) StrokeJoin.Round else StrokeJoin.Miter
-        val px = 1.dp.toPx() // path 좌표는 Figma px → dp 로 확대
+        val px = 1.dp.toPx()
         withTransform({
             translate(route.dx * px, route.dy * px)
             scale(px, px, pivot = Offset.Zero)
@@ -69,20 +67,16 @@ fun RouteLine(route: Route, modifier: Modifier = Modifier, outline: Color? = nul
     }
 }
 
-// ───────────────────────── 02 · 여행 지도 ─────────────────────────
-
 @Composable
 fun BoxScope.MapBody(state: AppState) {
     val trip = state.trip
     val map = MAPS.getValue(trip.id)
     val selected = state.selectedPlace
     val pick: (Int) -> Unit = { i ->
-        // 강릉은 지도 위에서 선택 표시(02.1~02.4), 다른 여행은 방문지 상세 팝업
         if (trip.id == "gangneung") state.selectedPlace = if (selected == i) null else i
         else state.dialog = Dialog.MapPlace(i)
     }
 
-    // 여행 상세 (왼쪽 345)
     Box(Modifier.at(0, 0, 345, 495)) {
         T(trip.title, 30, bold = true, modifier = Modifier.at(22, 22), maxLines = 1)
         T(trip.dates, 13, C.Muted, modifier = Modifier.at(22, 64))
@@ -109,7 +103,6 @@ fun BoxScope.MapBody(state: AppState) {
         Btn("사진 추가하기", Modifier.at(22, 431, 301, 42), BtnKind.SELECTION, textColor = C.Green) { state.dialog = Dialog.PhotoQr }
     }
 
-    // 경로 지도 (오른쪽 683)
     Box(Modifier.at(345, 0, 683, 495).clipToBounds().background(C.Land)) {
         Img(map.image, Modifier.fillMaxSize(), crop = true)
         RouteLine(map.route, outline = if (map.outline) C.Dark else null)
@@ -132,8 +125,6 @@ fun BoxScope.MapBody(state: AppState) {
     }
 }
 
-// ───────────────────────── 팝업: 01.1 · 01.2 · 02.5 · 방문지 상세 ─────────────────────────
-
 @Composable
 fun BoxScope.MapDialogs(state: AppState, onStartTrip: () -> Unit, onEndTrip: () -> Unit) {
     when (val d = state.dialog) {
@@ -150,7 +141,6 @@ fun BoxScope.MapDialogs(state: AppState, onStartTrip: () -> Unit, onEndTrip: () 
         Dialog.PhotoQr -> Modal(87, 386, onDismiss = state::close) {
             ModalHeader("휴대폰으로 사진 추가", "휴대폰에서 여행 전용 QR을 스캔해 사진을 올려요.")
             Img(R.drawable.demo_photo_qr, Modifier.at(152, 106, 162, 162))
-            T("시연용 QR", 13, C.Muted, modifier = Modifier.at(204, 277))
             Btn("닫기", Modifier.at(24, 317, 418, 48), textSize = 16, onClick = state::close)
         }
         is Dialog.MapPlace -> {

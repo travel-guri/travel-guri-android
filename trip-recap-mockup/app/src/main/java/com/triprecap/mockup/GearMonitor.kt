@@ -19,7 +19,7 @@ import androidx.compose.runtime.setValue
 
 /**
  * Vehicle SDK 기어 신호를 구독해 주행/주차 상태를 제공한다.
- * 안전 요구사항: 기어를 알 수 없으면(연결 전·오류·UNKNOWN) 주행 중으로 간주한다.
+ * 안전 요구사항: 기어를 알 수 없으면(연결 전, 오류, UNKNOWN) 주행 중으로 간주한다.
  */
 class GearMonitor(context: Context) {
 
@@ -30,7 +30,6 @@ class GearMonitor(context: Context) {
     var error by mutableStateOf<String?>(null)
         private set
 
-    /** 마지막 기어 신호 수신 시각 (elapsedRealtime ms) — 화면 전환 지연 측정용 */
     var lastSignalAt = 0L
         private set
 
@@ -59,7 +58,6 @@ class GearMonitor(context: Context) {
             vehicle.getGear().registerGearSelection(listener)
         } catch (e: Exception) {
             onError(e)
-            // 서비스 바인딩이 늦는 경우를 대비해 재시도
             main.postDelayed({ start() }, 1000)
         }
     }
@@ -100,7 +98,6 @@ class GearMonitor(context: Context) {
         initialized = false
     }
 
-    /** null 은 기어를 알 수 없음 → isDriving 이 true 가 된다 */
     private fun onGear(value: VehicleGear?, source: String) {
         val at = SystemClock.elapsedRealtime()
         Log.i(TAG, "gear signal: $value ($source) at=$at")
